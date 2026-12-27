@@ -63,3 +63,12 @@ test('deleting all music keeps playlists and likes', async () => {
   await reload()
   expect(col.playlists.value[0]!.songs).toEqual(['1'])
 })
+
+test('moving a song keeps songs that are not on this device, and quick moves add up', async () => {
+  const p = await col.createPlaylist('Road', ['1', 'gone', '2', '3'])
+  await Promise.all([col.moveInPlaylist(p.id, '3', '1'), col.moveInPlaylist(p.id, '1', null)])
+  await reload()
+  expect(col.playlists.value[0]!.songs).toEqual(['3', 'gone', '2', '1'])
+  await col.moveInPlaylist(p.id, 'taken out', '1')
+  expect(col.playlists.value[0]!.songs).toEqual(['3', 'gone', '2', '1'])
+})

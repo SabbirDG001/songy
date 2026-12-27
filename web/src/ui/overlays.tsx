@@ -5,11 +5,12 @@ import { downloads } from '../downloads'
 import { count } from '../format'
 import { importing } from '../importer'
 import { albumKey, byId, find, savedAs, tracks } from '../library'
-import { current, dropFromQueue, index, jumpTo, queue } from '../player'
+import { current, dropFromQueue, index, jumpTo, moveInQueue, queue } from '../player'
 import { albumPath, artistPath, freePath, back, backAsync, go, openOverlay, playlistPath, route } from '../router'
 import { keep, putInPlaylist, queueSong, remove, removeAll, report, say, takeFromPlaylist, toast } from './actions'
 import { Cover, Icon } from './bits'
 import { Source } from './free'
+import { Reorder, ReorderButton } from './reorder'
 
 function Sheet({ label, top, children }: { label: string; top?: boolean; children: ComponentChildren }) {
   const d = useRef<HTMLDialogElement>(null)
@@ -128,16 +129,17 @@ function DropList({ id }: { id: string }) {
 }
 const SHOWN = 100
 function Queue() {
-  const t = current.value, from = index.value + 1, rest = queue.value.slice(from)
+  const t = current.value, from = index.value + 1, rest = queue.value.slice(from), [on, sort] = useState(false)
+  const sorting = on && rest.length > 1
   useEffect(() => { if (!t) back() }, [!t])
   if (!t) return null
   return (
     <Sheet label="Queue">
       <h2>Now playing</h2>
       <div class="sheethead"><Cover id={t.coverId} /><span class="names"><b dir="auto">{t.title}</b><span dir="auto">{t.artist}</span></span></div>
-      <h2>Next up</h2>
+      <div class="nextup"><h2>Next up</h2>{rest.length > 1 && <ReorderButton on={sorting} set={sort} />}</div>
       {!rest.length && <p>Nothing after this. Use “Add to queue” in any song’s options.</p>}
-      <ul aria-label="Next up">
+      {sorting ? <Reorder list={rest.slice(0, SHOWN).flatMap((id) => find(id) ?? [])} label="Next up" move={moveInQueue} after={rest[SHOWN]} /> : <ul aria-label="Next up">
         {rest.slice(0, SHOWN).map((id, i) => {
           const s = find(id)
           return s && (
@@ -147,9 +149,9 @@ function Queue() {
             </li>
           )
         })}
-      </ul>
+      </ul>}
       {rest.length > SHOWN && <p>And {count(rest.length - SHOWN, 'more song')}.</p>}
-      <button class="cancel" onClick={back}>Done</button>
+      <button class="cancel" onClick={back}>Close</button>
     </Sheet>
   )
 }

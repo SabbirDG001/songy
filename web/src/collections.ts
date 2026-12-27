@@ -48,6 +48,13 @@ export async function removeFromPlaylist(id: string, song: string): Promise<numb
   await change(id, (p) => { at = p.songs.indexOf(song); return { ...p, songs: p.songs.filter((s) => s !== song) } })
   return at
 }
+/** Puts [song] right before [before], or at the end. Songs that are not on this device keep their place. */
+export const moveInPlaylist = (id: string, song: string, before: string | null) =>
+  change(id, (p) => (p.songs.includes(song) ? { ...p, songs: placeBefore(p.songs, song, before) } : p))
+export function placeBefore(list: string[], song: string, before: string | null) {
+  const rest = list.filter((s) => s !== song), at = before === null ? -1 : rest.indexOf(before)
+  return rest.toSpliced(at < 0 ? rest.length : at, 0, song)
+}
 export async function toggleLike(id: string) {
   const at = await db.flipLike(id), next = new Map(likes.value)
   if (at) next.set(id, at)

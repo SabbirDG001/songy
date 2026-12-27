@@ -298,3 +298,22 @@ test('a song that does play is left alone', async () => {
   expect(el.src).toBe(src)
   expect(p.playing.value).toBe(true)
 })
+
+test('coming songs can be reordered; the current one keeps playing', async () => {
+  await p.playList(['1', '2', '3'], 0)
+  const src = el.src
+  p.moveInQueue('3', '2')
+  expect(p.queue.value).toEqual(['1', '3', '2'])
+  expect(el.src).toBe(src)
+  p.moveInQueue('1', null); p.moveInQueue('2', '1') // the current song, and a place before it
+  expect(p.queue.value).toEqual(['1', '3', '2'])
+  await p.next()
+  expect(p.current.value?.id).toBe('3')
+})
+test('reordering during shuffle does not change the order shuffle returns to', async () => {
+  await p.playList(['1', '2', '3'], 0)
+  p.setShuffle(true)
+  p.moveInQueue(p.queue.value[2]!, p.queue.value[1]!)
+  p.setShuffle(false)
+  expect(p.queue.value).toEqual(['1', '2', '3'])
+})
