@@ -12,8 +12,8 @@ export interface Playlist { id: string; name: string; songs: string[]; updatedAt
 export interface Cover { id: string; blob: Blob }
 
 let opening: Promise<IDBDatabase> | undefined
-const open = () => (opening ??= new Promise((ok, no) => {
-  const r = indexedDB.open('songy', 2)
+const connect = (idb: IDBFactory) => new Promise<IDBDatabase>((ok, no) => {
+  const r = idb.open('songy', 2)
   r.onupgradeneeded = (e) => {
     if (e.oldVersion < 1) {
       r.result.createObjectStore('tracks', { keyPath: 'id' })
@@ -23,28 +23,47 @@ const open = () => (opening ??= new Promise((ok, no) => {
     r.result.createObjectStore('likes')
   }
   r.onsuccess = () => {
-    // iOS can drop the connection while the app sleeps: open a fresh one next time.
     r.result.onclose = () => { opening = undefined }
     r.result.onversionchange = () => { r.result.close(); opening = undefined }
     ok(r.result)
   }
-  r.onerror = () => { opening = undefined; no(r.error) }
-}))
+  r.onerror = () => no(r.error)
+})
+/**
+ * iOS can stop the process that holds the storage while the app sleeps. WebKit then refuses every new
+ * connection from this page ("Refresh the page to try again"), but a new frame gets a working one,
+ * so the music doesn't have to stop for a refresh.
+ */
+function freshStorage(): IDBFactory {
+  const f = document.createElement('iframe')
+  f.hidden = true
+  document.body.append(f) // stays, because the connection and what it reads belong to it
+  return f.contentWindow!.indexedDB
+}
+let idb: IDBFactory | undefined
+const open = () => (opening ??= connect((idb ??= indexedDB)).catch((e) => {
+  if (!isLost(e) || typeof document === 'undefined') throw e
+  return connect((idb = freshStorage()))
+}).catch((e) => { opening = undefined; throw e }))
+const isLost = (e: unknown) => !e || ['UnknownError', 'InvalidStateError', 'AbortError', 'TimeoutError'].includes((e as Error).name)
 
-/** Runs [work] in one transaction: everything in it is saved, or nothing is. */
+/** Runs [work] in one transaction: everything in it is saved, or nothing is. If the connection was lost, it runs once more on a new one. */
 async function run<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
-  let tx: IDBTransaction
-  try {
-    tx = (await open()).transaction(stores, mode)
-  } catch {
+  try { return await attempt(stores, mode, work) } catch (e) {
+    if (!isLost(e)) throw e
     opening = undefined
-    tx = (await open()).transaction(stores, mode)
+    return attempt(stores, mode, work)
   }
+}
+async function attempt<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
+  const tx = (await open()).transaction(stores, mode)
   return new Promise((ok, no) => {
+    // A lost connection can also just never answer. Only reads give up: a slow save may still finish.
+    const wait = mode === 'readonly' ? setTimeout(() => no(new DOMException('Storage did not answer', 'TimeoutError')), 4000) : undefined
     let req: IDBRequest<T> | void
-    tx.oncomplete = () => ok(req ? req.result : (undefined as T))
-    tx.onabort = () => no(tx.error ?? new Error('Storage stopped'))
-    try { req = work(tx) } catch (e) { no(e); tx.abort() }
+    tx.oncomplete = () => { clearTimeout(wait); ok(req ? req.result : (undefined as T)) }
+    tx.onabort = () => { clearTimeout(wait); no(tx.error) }
+    try { req = work(tx) } catch (e) { clearTimeout(wait); no(e); tx.abort() }
   })
 }
 
@@ -86,7 +105,7 @@ export async function flipLike(id: string): Promise<number | null> {
   let at: number | null = null
   await run<void>(['likes'], 'readwrite', (tx) => {
     const s = tx.objectStore('likes'), r = s.get(id)
-    r.onsuccess = () => { if (r.result) s.delete(id); else s.put((at = Date.now()), id) }
+    r.onsuccess = () => { at = r.result ? null : Date.now(); if (at) s.put(at, id); else s.delete(id) }
   })
   return at
 }

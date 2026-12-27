@@ -4,7 +4,7 @@ import { App } from './app'
 import { loadCollections } from './collections'
 import { loadLibrary } from './library'
 import { mustInstall } from './platform'
-import { attach, remember, restore } from './player'
+import { attach, remember, restore, slept, woke } from './player'
 import { blur, setBlur } from './ui/actions'
 import { Install } from './ui/install'
 
@@ -17,7 +17,7 @@ else {
   const audio = document.createElement('audio')
   document.body.append(audio)
   attach(audio)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) void remember() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { slept(); void remember() } else woke() })
   try {
     await loadLibrary()
     await loadCollections()

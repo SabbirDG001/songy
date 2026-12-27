@@ -8,7 +8,7 @@ const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v) } })
 
 class FakeAudio extends EventTarget {
-  src = ''; currentTime = 0; duration = 100; paused = true; preload = ''
+  dead = ''; src = ''; currentTime = 0; duration = 100; paused = true; preload = ''
   async play() { this.paused = false; this.dispatchEvent(new Event('play')); this.dispatchEvent(new Event('playing')) }
   pause() { this.paused = true; this.dispatchEvent(new Event('pause')) }
   load() {}
@@ -153,4 +153,58 @@ test('shuffle, repeat and the original order survive a restart', async () => {
   expect([p.shuffle.value, p.repeat.value]).toEqual([true, 'all'])
   p.setShuffle(false)
   expect(order()).toBe('123')
+})
+
+const flush = () => new Promise((r) => setTimeout(r, 30))
+/** What iOS does to a sleeping app: every link made so far stops working. */
+const killLinks = () => { el.dead = el.src }
+
+test('a song that loses its file while asleep carries on from the same place', async () => {
+  await p.playList(['1', '2'], 0)
+  el.currentTime = 42; el.dispatchEvent(new Event('timeupdate'))
+  killLinks()
+  el.dispatchEvent(new Event('error'))
+  await flush()
+  el.dispatchEvent(new Event('loadedmetadata'))
+  expect(p.error.value).toBe(false)
+  expect(p.playing.value).toBe(true)
+  expect(el.src).not.toBe(el.dead)
+  expect(el.currentTime).toBe(42)
+})
+test('playing again after the phone slept uses a new link, made inside the tap', async () => {
+  await p.playList(['1', '2'], 0)
+  el.currentTime = 42; el.dispatchEvent(new Event('timeupdate'))
+  p.slept()
+  await p.toggle(false)
+  killLinks()
+  const read = vi.spyOn(db, 'getAudio')
+  void p.toggle(true)
+  expect(el.src).not.toBe(el.dead) // at once: iOS only lets sound start inside the tap
+  expect(read).not.toHaveBeenCalled()
+  el.dispatchEvent(new Event('loadedmetadata'))
+  expect(el.currentTime).toBe(42)
+  expect(el.paused).toBe(false)
+  read.mockRestore()
+})
+test('a short pause does not reload the song', async () => {
+  await p.playList(['1'], 0)
+  const src = el.src
+  await p.toggle(false); await p.toggle(true)
+  expect(el.src).toBe(src)
+})
+test('a file that really cannot be played shows the error after one more try', async () => {
+  await p.playList(['1', '2'], 0)
+  el.dispatchEvent(new Event('error')); await flush()
+  el.dispatchEvent(new Event('error')); await flush()
+  expect(p.error.value).toBe(true)
+  expect(p.playing.value).toBe(false)
+})
+test('try again after an error keeps the place in the song', async () => {
+  await p.playList(['1'], 0)
+  el.currentTime = 42; el.dispatchEvent(new Event('timeupdate'))
+  el.dispatchEvent(new Event('error')); await flush()
+  el.dispatchEvent(new Event('error')); await flush()
+  await p.toggle()
+  el.dispatchEvent(new Event('loadedmetadata'))
+  expect(el.currentTime).toBe(42)
 })
