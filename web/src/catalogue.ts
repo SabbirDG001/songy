@@ -53,15 +53,32 @@ const release = (m: Item): Release => {
   }
 }
 
+/** Style buttons and the words makers use for them. */
+export const STYLES = {
+  Electronic: 'electronic', Pop: 'pop', 'Hip-hop': '"hip hop" OR hiphop OR rap', Rock: 'rock', Jazz: 'jazz', Ambient: 'ambient', House: 'house', Techno: 'techno',
+  'Drum & bass': '"drum and bass" OR "drum n bass" OR dnb', Indie: 'indie', Folk: 'folk', Acoustic: 'acoustic', Classical: 'classical', Metal: 'metal', Punk: 'punk', Funk: 'funk', Reggae: 'reggae OR dub', 'Lo-fi': 'lofi OR "lo-fi"',
+} as const
+export type Style = keyof typeof STYLES
+/**
+ * Made this year or last, latest first. Anyone can upload, and one maker may add twenty on a day,
+ * so a release appears once some people have played it, which takes a few weeks.
+ */
+const fresh = () => {
+  const now = new Date(), soon = new Date(+now + 864e5).toISOString().slice(0, 10)
+  return `date:[${now.getUTCFullYear() - 1}-01-01 TO ${soon}] AND downloads:[50 TO *] AND -title:(radio OR podcast)`
+}
+
 const seen = new Map<string, Release[]>()
+export interface Choice { style?: Style | null; fresh?: boolean }
 /** Releases whose name, artist or style has every word of [q]; the most loved ones when it is empty. */
-export async function searchFree(q: string, page = 1, signal?: AbortSignal): Promise<Release[]> {
+export async function searchFree(q: string, page = 1, signal?: AbortSignal, by: Choice = {}): Promise<Release[]> {
   // Only letters and digits, so nothing typed can act as a search command.
   const words = q.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
   if (q.trim() && !words.length) return []
   const query = [ONLY, ...(words.length ? words : []).map((w) => `(title:${w} OR title:${w}* OR creator:${w} OR creator:${w}* OR subject:${w})`),
-    ...(words.length ? [] : ['-subject:(podcast OR speech OR spoken OR audiobook)'])].join(' AND ')
-  const p = new URLSearchParams({ q: query, rows: String(PAGE), page: String(page), output: 'json', 'sort[]': 'downloads desc' })
+    ...(words.length ? [] : ['-subject:(podcast OR speech OR spoken OR audiobook)']),
+    ...(by.style ? [`subject:(${STYLES[by.style]})`] : []), ...(by.fresh ? [fresh()] : [])].join(' AND ')
+  const p = new URLSearchParams({ q: query, rows: String(PAGE), page: String(page), output: 'json', 'sort[]': by.fresh ? 'publicdate desc' : 'downloads desc' })
   for (const f of ['identifier', 'title', 'creator', 'licenseurl', 'year']) p.append('fl[]', f)
   const known = seen.get(p.toString())
   if (known) return known

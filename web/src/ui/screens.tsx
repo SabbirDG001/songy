@@ -7,7 +7,7 @@ import { freeSpace, isProtected, protectStorage, worksOffline } from '../platfor
 import { albumPath, artistPath, go, link, openOverlay } from '../router'
 import { blur, restore, saveBackup, setBlur } from './actions'
 import { AddButton, BackBar, Cover, Header, Icon, PlayAll, RoundButton, Songs } from './bits'
-import { connected, FreeResults, Picks } from './free'
+import { connected, Discover, FreeResults, Picks } from './free'
 import { FromLink } from './links'
 import { isLink } from '../links'
 import { PlaylistRows, PlaylistShelf } from './playlists'
@@ -83,7 +83,7 @@ export function Search() {
       <p class="sr" role="status">{q && `${count(found.length, 'song')} found`}</p>
       {q && !isLink(q) && tracks.value.length > 0 && <section><h2>On this device</h2>
         {found.length ? <Songs list={found.slice(0, 100)} label="Search results" /> : <p class="quiet">No saved song matches “<bdi>{q}</bdi>”.</p>}</section>}
-      {!isLink(q) && <FreeResults q={q} />}
+      {!q ? <Discover /> : !isLink(q) && <FreeResults q={q} />}
     </>
   )
 }

@@ -41,3 +41,14 @@ test('a release without a free licence is refused, whatever its address', async 
   answer({})
   await expect(getRelease('nothing')).rejects.toThrow('gone')
 })
+test('new releases: recent, played by some people, latest first, and in the chosen style', async () => {
+  const f = answer({ response: { docs: [] } })
+  await searchFree('', 1, undefined, { style: 'Hip-hop', fresh: true })
+  const p = new URL(f.mock.calls[0]![0]).searchParams, q = p.get('q')!
+  expect(p.get('sort[]')).toBe('publicdate desc')
+  expect(q).toContain('licenseurl:*creativecommons*')
+  expect(q).toContain('subject:("hip hop" OR hiphop OR rap)')
+  expect(q).toMatch(/date:\[\d{4}-01-01 TO \d{4}-\d\d-\d\d\] AND downloads:\[50 TO \*\]/)
+  await searchFree('', 1, undefined, { style: 'Hip-hop' })
+  expect(new URL(f.mock.calls[1]![0]).searchParams.get('sort[]')).toBe('downloads desc')
+})
