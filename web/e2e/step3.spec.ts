@@ -95,9 +95,10 @@ test('empty and offline, it says to connect once', async ({ page, context }) => 
 })
 
 test('when the catalogue is down, trying again works', async ({ page }) => {
-  await page.context().route('https://archive.org/advancedsearch.php**', (r) => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }), { times: 1 })
+  await page.context().route('https://archive.org/advancedsearch.php**', (r) => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }), { times: 2 })
   await page.goto('./#/search')
   await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('list', { name: 'New releases' })).toBeVisible()
   await expect(row(page, 'Moon Letters EP')).toContainText('Ada, Bo')
   await expect(page.getByText('Someone Else’s Album')).toHaveCount(0)
 })

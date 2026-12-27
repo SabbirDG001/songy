@@ -38,3 +38,4 @@ Automated tests run in Chromium. These need a real iPhone:
 15. With the phone locked, an online song goes on to the next one, and pause and play work.
 16. In a playlist and in the queue, tap Reorder and drag a song by its handle. The page doesn't scroll away, and the order is still there after closing the app. With VoiceOver, the up and down buttons do the same.
 17. Search, Download from links: paste a podcast feed, tap Select, tick a few episodes and download them. Leave Songy open until they say "Saved", then play one in Airplane Mode.
+18. Search: swipe along the styles, tap Jazz, open See all, then a release. Back returns to Jazz.

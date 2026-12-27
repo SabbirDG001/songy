@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
-import { useEffect, useState } from 'preact/hooks'
-import { getRelease, licenceName, PAGE, searchFree, sourceUrl, type Free, type Release } from '../catalogue'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { getRelease, licenceName, PAGE, searchFree, sourceUrl, STYLES, type Free, type Release, type Style } from '../catalogue'
 import type { Track } from '../db'
 import { cancel, downloads, type Download } from '../downloads'
 import { bytes, count, time } from '../format'
@@ -43,33 +43,74 @@ export function Picks() {
   if (!data?.length) return null
   return (
     <section><h2>Free music to keep</h2>
-      <ul class="shelf" aria-label="Free music to keep">
-        {data.map((r) => <li key={r.id}><a {...link(freePath(r.id))}><Cover id={r.art} /><b dir="auto">{r.title}</b><span dir="auto">{r.artist}</span></a></li>)}
-      </ul>
+      <Shelf list={data} label="Free music to keep" />
     </section>
   )
 }
+const Shelf = ({ list, label }: { list: Release[]; label: string }) => (
+  <ul class="shelf" aria-label={label}>
+    {list.map((r) => <li key={r.id}><a {...link(freePath(r.id))}><Cover id={r.art} /><b dir="auto">{r.title}</b><span dir="auto">{r.artist}</span></a></li>)}
+  </ul>
+)
 
-export function FreeResults({ q }: { q: string }) {
+// Kept while the app is open, and shared by Search and New releases.
+const style = signal<Style | null>(null)
+function Styles() {
+  const row = useRef<HTMLDivElement>(null)
+  // The chosen one may be out of sight, further along the row.
+  useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (on) row.current!.scrollLeft = on.offsetLeft - (row.current!.clientWidth - on.offsetWidth) / 2
+  }, [style.value])
+  return (
+    <div class="chips along" role="group" aria-label="Style" ref={row}>
+      {([null, ...Object.keys(STYLES)] as (Style | null)[]).map((s) => <button key={s} class="chip" aria-pressed={style.value === s} onClick={() => { style.value = s }}>{s ?? 'All styles'}</button>)}
+    </div>
+  )
+}
+const tries = signal(0) // Try again on the list also brings back the new releases
+const inStyle = (what: string) => (style.value ? `${what}: ${style.value}` : what)
+
+/** On Search when nothing is typed: styles, what is new, and what is loved. */
+export function Discover() {
+  const s = style.value
+  return <>{connected.value && <><Styles /><NewShelf key={`${s}${tries.value}`} s={s} /></>}<FreeList key={s} title={inStyle('Popular free music')} q="" s={s} /></>
+}
+function NewShelf({ s }: { s: Style | null }) {
+  const { data, failed } = useLoad('new' + s, 0, (stop) => searchFree('', 1, stop, { style: s, fresh: true }))
+  if (failed || data?.length === 0) return null // the list below says so when there is trouble
+  return (
+    <section class="newest" aria-busy={!data}><div class="with"><h2>{inStyle('New releases')}</h2><a class="pill" {...link('/new')} aria-label="See all new releases">See all</a></div>
+      {data && <Shelf list={data} label="New releases" />}</section>
+  )
+}
+export function NewReleases() {
+  return <><BackBar /><h1 class="title">New releases</h1>{connected.value && <Styles />}<FreeList key={style.value} title={style.value ?? 'All styles'} q="" s={style.value} fresh /></>
+}
+
+export const FreeResults = ({ q }: { q: string }) => <FreeList title="Free music" q={q} s={null} />
+function FreeList({ title, q, s, fresh }: { title: string; q: string; s: Style | null; fresh?: boolean }) {
+  const by = { style: s, fresh }
   const [more, setMore] = useState<{ q: string; list: Release[]; page: number; end: boolean }>({ q, list: [], page: 1, end: false })
   const [busy, setBusy] = useState(false)
-  const first = useLoad(q, q ? 450 : 0, (s) => searchFree(q, 1, s))
+  const first = useLoad(q, q ? 450 : 0, (stop) => searchFree(q, 1, stop, by))
   const extra = more.q === q ? more : { q, list: [], page: 1, end: false }
   const list = [...new Map([...(first.data ?? []), ...extra.list].map((r) => [r.id, r])).values()]
   const next = async () => {
     setBusy(true)
     try {
-      const page = extra.page + 1, got = await searchFree(q, page)
+      const page = extra.page + 1, got = await searchFree(q, page, undefined, by)
       setMore({ q, list: [...extra.list, ...got], page, end: got.length < PAGE })
     } catch { /* the button stays, to try again */ } finally { setBusy(false) }
   }
   return (
     <section class="free">
-      <h2>{q ? 'Free music' : 'Popular free music'}</h2>
+      <h2>{title}</h2>
       <p class="quiet note">Albums and EPs their makers let anyone share, from the Internet Archive.</p>
       {!connected.value && !list.length ? <NeedsNet />
-        : first.failed ? <Trouble retry={first.retry} />
+        : first.failed ? <Trouble retry={() => { tries.value++; first.retry() }} />
         : !first.data ? <p class="quiet" role="status">Looking for free music…</p>
+        : !list.length && !q ? <p class="quiet">{fresh ? 'Nothing new in this style lately. Try another one.' : 'Nothing here right now. Try another style.'}</p>
         : !list.length ? <p class="quiet">Nothing free matches “<bdi>{q}</bdi>”. Try an artist, an album or a style, like jazz or piano.</p>
         : <>
           <ul class="songs" aria-label="Free music">

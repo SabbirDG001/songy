@@ -5,6 +5,7 @@ const licenseurl = 'http://creativecommons.org/licenses/by-nc-sa/4.0/'
 export const RELEASES = [
   { identifier: 'tide', title: 'Slow Tide Sessions', creator: 'Mara Quill', year: 2012, licenseurl },
   { identifier: 'moon', title: 'Moon Letters EP', creator: ['Ada', 'Bo'], licenseurl: 'http://creativecommons.org/publicdomain/zero/1.0/' },
+  { identifier: 'fresh', title: 'Paper Lanterns', creator: 'Ines Vale', year: 2026, licenseurl, subject: 'jazz', fresh: true },
   { identifier: 'nolicence', title: 'Someone Else’s Album', creator: 'X' },
 ]
 /** Stands in for the Internet Archive, so tests never use the internet. */
@@ -13,8 +14,8 @@ export async function fakeArchive(context: BrowserContext) {
   await context.route('https://archive.org/**', async (route) => {
     const u = new URL(route.request().url()), [, kind, id] = u.pathname.split('/')
     if (kind === 'advancedsearch.php') {
-      const word = /title:([^ ]+) OR/.exec(u.searchParams.get('q')!)?.[1]
-      return route.fulfill({ headers, json: { response: { docs: RELEASES.filter((r) => !word || JSON.stringify(r).toLowerCase().includes(word)) } } })
+      const q = u.searchParams.get('q')!, word = /title:([^ (]+) OR/.exec(q)?.[1], style = /subject:\((?!podcast)([^)]+)\)/.exec(q)?.[1], isNew = u.searchParams.get('sort[]') === 'publicdate desc'
+      return route.fulfill({ headers, json: { response: { docs: RELEASES.filter((r) => (word ? true : isNew === !!r.fresh || !!style) && (!isNew || r.fresh) && (!style || r.subject === style)).filter((r) => !word || JSON.stringify(r).toLowerCase().includes(word)) } } })
     }
     if (kind === 'metadata') {
       const song = (n: number, name: string) => ({ name: `${n} ${name}.mp3`, title: name, track: `${n}/2`, format: 'VBR MP3', source: 'original', size: '90000', length: '00:20' })
