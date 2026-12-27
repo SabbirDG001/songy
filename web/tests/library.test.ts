@@ -41,6 +41,17 @@ test('removing hides at once, undo restores, the timer deletes', async () => {
   expect(await db.getAudio('1')).toBeTruthy()
 })
 
+test('a song comes back on screen only once that is saved', async () => {
+  await save(song('1'))
+  await lib.removeTrack('1')
+  const undo = lib.undoRemove('1')
+  expect(lib.tracks.value).toEqual([])
+  await undo
+  expect(lib.tracks.value).toHaveLength(1)
+  await lib.loadLibrary() // as if the app closed right here
+  expect(lib.tracks.value).toHaveLength(1)
+})
+
 test('a removal interrupted by closing the app finishes at next start', async () => {
   await save(song('1', { removedAt: 5 }))
   expect(lib.tracks.value).toEqual([])

@@ -71,8 +71,9 @@ export async function undoRemove(id: string): Promise<boolean> {
   if (!r) return false
   clearTimeout(r.timer)
   removed.delete(id)
-  tracks.value = [...tracks.value, r.track].sort(newest)
+  // Save first: shown too early, closing the app here would delete the song for good at next start.
   await db.updateTrack(r.track)
+  tracks.value = [...tracks.value, r.track].sort(newest)
   return true
 }
 
