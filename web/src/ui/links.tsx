@@ -19,7 +19,7 @@ async function look(urls: string[]) {
     for (let e = line.shift(); e; e = line.shift()) {
       const { url } = e
       let done: Entry
-      try { done = { url, found: await openLink(url) } } catch (x) { done = x instanceof LinkError ? { url, why: x.why, who: x.who } : { url, why: 'connection' } }
+      try { done = { url, found: await openLink(url) } } catch (x) { done = x instanceof LinkError ? { url, why: x.why, who: x.who } : { url, why: 'connection', who: siteOf(url) } }
       entries.value = entries.value.map((o) => (o.url === url ? done : o))
     }
   }
@@ -30,7 +30,7 @@ async function look(urls: string[]) {
 const reason = ({ why, who }: Entry) => ({
   service: `${who} only lets its own app save music, so Songy can’t.`,
   blocked: `${who} doesn’t let other apps read it. Open the link in your browser, save the file, then use “Add music files”.`,
-  connection: 'No answer. Check the link and your connection, then try again.',
+  connection: `No answer from ${who}. Check your connection and try again. If it still fails, ${who} may not let other apps read it.`,
   missing: `${who} has nothing at this address.`,
   nothing: 'There’s no audio at this address. Use a link to an audio file or a podcast feed (RSS).',
   gone: 'This Internet Archive page isn’t marked as free to share, or has no songs.',

@@ -60,7 +60,7 @@ export async function openLink(url: string, signal?: AbortSignal): Promise<Found
       const r = await getRelease(decodeURIComponent(archive[1]!), signal), file = decodeURIComponent(archive[2] ?? '')
       const only = file && r.songs.filter((s) => s.free!.file === file)
       return { title: r.title, artist: r.artist, songs: only && only.length ? only : r.songs, free: r.songs[0]!.free }
-    } catch (e) { throw new LinkError((e as Error).message === 'gone' ? 'gone' : 'connection') }
+    } catch (e) { throw new LinkError((e as Error).message === 'gone' ? 'gone' : 'connection', siteOf(url)) }
   }
   if (AUDIO.test(u.pathname)) return single(url)
   let r: Response
@@ -68,12 +68,12 @@ export async function openLink(url: string, signal?: AbortSignal): Promise<Found
   if (!r.ok) throw new LinkError('missing', siteOf(url))
   const type = (r.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
   if (type.startsWith('audio/')) { void r.body?.cancel(); return single(url, KINDS[type]) }
-  const text = await r.text().catch(() => { throw new LinkError('connection') })
+  const text = await r.text().catch(() => { throw new LinkError('connection', siteOf(url)) })
   return readFeed(text, url) ?? fail('nothing', siteOf(url))
 }
 const fail = (why: Trouble, who?: string): never => { throw new LinkError(why, who) }
 
-/** True when the website answers, but doesn't let other websites read its files. */
+/** True when the website answers, but doesn't let other websites read its files. The strictest ones look just like no answer. */
 export async function isBlocked(url: string) {
   try { await fetch(url, { method: 'HEAD', mode: 'no-cors', signal: within(8000) }); return true } catch { return false }
 }

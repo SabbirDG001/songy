@@ -72,6 +72,20 @@ test('a website that lets nobody read its files: the song says so and offers the
   await expect.poll(async () => (await audio(page)).t).toBeGreaterThan(0.2)
 })
 
+test('no answer: says both reasons, and a song can be retried or opened in the browser', async ({ page }) => {
+  await serve(page)
+  let down = true
+  await page.context().route(/^https:\/\/down\.example\//, (r) => (down ? r.abort() : r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'audio/mpeg', path: f('harbour.mp3') })))
+  await open(page, 'https://down.example/feed https://down.example/harbour.mp3')
+  await expect(page.getByText('No answer from down.example')).toBeVisible()
+  await page.getByRole('button', { name: 'Download harbour' }).click()
+  await expect(row(page, 'harbour')).toContainText('Failed, tap to retry')
+  await expect(page.getByRole('link', { name: 'Open harbour in the browser' })).toBeVisible()
+  down = false
+  await row(page, 'harbour').click()
+  await expect(row(page, 'harbour')).toContainText('Saved')
+})
+
 test('a long podcast shows part, and select all takes every episode', async ({ page }) => {
   await serve(page, 120)
   await open(page, 'https://pod.example/feed')

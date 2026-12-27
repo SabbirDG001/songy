@@ -97,7 +97,7 @@ const retryable = (d?: Download) => d?.state === 'failed' && (d.why === 'full' |
 const isBusy = (t: Track) => ['waiting', 'loading'].includes(downloads.value.get(t.id)?.state ?? '')
 function Get({ t, d }: { t: Track; d?: Download }) {
   // Opened by itself, the browser can still save the file, and it can be added from there.
-  if (d?.why === 'blocked') return <a class="more" href={t.free!.url} target="_blank" rel="noreferrer" aria-label={`Open ${t.title} in the browser`}><Icon name="out" size={22} /></a>
+  if (d?.why === 'blocked' || (d?.why === 'connection' && t.free!.url)) return <a class="more" href={t.free!.url} target="_blank" rel="noreferrer" aria-label={`Open ${t.title} in the browser`}><Icon name="out" size={22} /></a>
   if (!d || d.state === 'failed') return <button class="more" aria-label={`${d ? 'Retry downloading' : 'Download'} ${t.title}`} onClick={() => void keep([t])}><Icon name="download" size={22} /></button>
   return (
     <button class="more ring" style={{ '--done': d.done }} aria-label={`Cancel downloading ${t.title}`} onClick={() => cancel([t.id])}><Icon name="close" size={16} /></button>
