@@ -1,5 +1,6 @@
 import { batch, computed, signal } from '@preact/signals'
 import { streamUrl } from './catalogue'
+import { placeBefore } from './collections'
 import * as db from './db'
 import { byId, find, markPlayed, meet, online, savedAs } from './library'
 
@@ -289,6 +290,15 @@ export function enqueue(id: string, next: boolean): boolean {
   })
   changed()
   return true
+}
+/** Moves a coming song right before another coming one, or to the end. */
+export function moveInQueue(id: string, before: string | null) {
+  const coming = queue.value.slice(index.value + 1)
+  if (!coming.includes(id) || (before !== null && !coming.includes(before))) return
+  queue.value = placeBefore(queue.value, id, before)
+  // During shuffle the original order stays as it was.
+  if (!shuffle.value) source = [...queue.value]
+  changed()
 }
 export function jumpTo(i: number) { unlock(); resumeAt = 0; return go(i) }
 export async function toggle(want = el.paused) {

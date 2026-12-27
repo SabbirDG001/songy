@@ -34,3 +34,4 @@ Automated tests run in Chromium. These need a real iPhone:
 13. Search, open a free release, play a song before downloading it, and skip to its middle.
 14. Download that release. It goes on while you use Songy; if you leave the app it may stop, and the song then says “Failed, tap to retry”. Then play it in Airplane Mode.
 15. With the phone locked, an online song goes on to the next one, and pause and play work.
+16. In a playlist and in the queue, tap Reorder and drag a song by its handle. The page doesn't scroll away, and the order is still there after closing the app. With VoiceOver, the up and down buttons do the same.

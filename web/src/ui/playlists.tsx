@@ -1,9 +1,11 @@
-import { likes, playlists } from '../collections'
+import { useState } from 'preact/hooks'
+import { likes, moveInPlaylist, playlists } from '../collections'
 import type { Playlist } from '../db'
 import { count, time } from '../format'
 import { songsOf } from '../library'
 import { link, openOverlay, playlistPath } from '../router'
 import { BackBar, Cover, Icon, PlayAll, RoundButton, Songs } from './bits'
+import { Reorder, ReorderButton } from './reorder'
 
 const likedIds = () => [...likes.value].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 const coverOf = (p: Playlist) => songsOf(p.songs).list.find((t) => t.coverId)?.coverId ?? null
@@ -36,8 +38,9 @@ export const PlaylistShelf = () => (
   </section>
 )
 
-function List({ name, ids, cover, liked }: { name: string; ids: string[]; cover: string | null; liked?: boolean }) {
-  const { list, missing } = songsOf(ids)
+function List({ name, ids, cover, liked, move }: { name: string; ids: string[]; cover: string | null; liked?: boolean; move?: (id: string, before: string | null) => unknown }) {
+  const { list, missing } = songsOf(ids), [sorting, sort] = useState(false)
+  const can = move && list.length > 1
   return (
     <div class="split">
       <div class="hero">
@@ -47,7 +50,9 @@ function List({ name, ids, cover, liked }: { name: string; ids: string[]; cover:
         {list.length > 0 && <PlayAll ids={list.map((t) => t.id)} />}
       </div>
       <div>
-        {list.length > 0 ? <Songs list={list} label={`Songs in ${name}`} />
+        {can && <div class="sortbar"><ReorderButton on={sorting} set={sort} /></div>}
+        {can && sorting ? <Reorder list={list} label={`Songs in ${name}`} move={move} />
+          : list.length > 0 ? <Songs list={list} label={`Songs in ${name}`} />
           : !missing && <><p class="quiet">{liked ? 'Tap the heart in the player and the song shows up here.' : 'Open the options next to any song and choose “Add to playlist”.'}</p>
             <a class="pill browse" {...link('/library')}>Browse your songs</a></>}
         <Missing n={missing} />
@@ -63,7 +68,7 @@ export function PlaylistScreen({ id }: { id: string }) {
   return (
     <>
       <BackBar><div class="actions"><RoundButton icon="pencil" label="Rename playlist" onClick={() => openOverlay('rename', id)} /><RoundButton icon="trash" label="Delete playlist" onClick={() => openOverlay('droplist', id)} /></div></BackBar>
-      <List name={p.name} ids={p.songs} cover={coverOf(p)} />
+      <List name={p.name} ids={p.songs} cover={coverOf(p)} move={(song, before) => moveInPlaylist(id, song, before)} />
     </>
   )
 }
