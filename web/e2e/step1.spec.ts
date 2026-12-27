@@ -188,3 +188,35 @@ test('200% text still fits', async ({ page }) => {
   await now.getByRole('button', { name: 'Next song' }).scrollIntoViewIfNeeded()
   await expect(now.getByRole('button', { name: 'Next song' })).toBeInViewport()
 })
+
+test('on iPhone, silence plays while a song is paused, so Play on the lock screen still works', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'iPhone' })
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    const w = window as unknown as { made: HTMLAudioElement[]; press: Record<string, () => void> }
+    w.made = []; w.press = {}
+    const make = document.createElement.bind(document)
+    document.createElement = ((name: string, o?: ElementCreationOptions) => { const e = make(name, o); if (name === 'audio') w.made.push(e as HTMLAudioElement); return e }) as typeof document.createElement
+    const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
+    navigator.mediaSession.setActionHandler = (a, h) => { w.press[a] = h as () => void; set(a, h) }
+  })
+  const look = () => page.evaluate(() => {
+    const [song, silence] = (window as unknown as { made: HTMLAudioElement[] }).made
+    return { song: !song!.paused, silence: !silence!.paused && silence!.currentTime > 0, button: navigator.mediaSession.playbackState, link: song!.src }
+  })
+  const press = (a: string) => page.evaluate((n) => (window as unknown as { press: Record<string, () => void> }).press[n]!(), a)
+  await add(page)
+  await row(page, 'Harbour Lights').click()
+  await expect.poll(async () => (await audio(page)).t).toBeGreaterThan(0.3)
+  const { link } = await look()
+  expect(await look()).toEqual({ song: true, silence: false, button: 'playing', link })
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
+  await press('pause')
+  await expect.poll(look).toEqual({ song: false, silence: true, button: 'paused', link })
+  await page.waitForTimeout(6000) // longer than the silent file
+  expect(await look()).toEqual({ song: false, silence: true, button: 'paused', link })
+  const { t } = await audio(page)
+  await press('play')
+  await expect.poll(async () => (await audio(page)).t).toBeGreaterThan(t + 0.3)
+  expect(await look()).toEqual({ song: true, silence: false, button: 'playing', link })
+})

@@ -15,6 +15,14 @@ const nextIndex = () => (index.value < queue.value.length - 1 ? index.value + 1 
 export const hasNext = computed(() => nextIndex() >= 0)
 
 let el: HTMLAudioElement
+/**
+ * Plays silence while a song is paused. Without sound iOS puts the app to sleep a few seconds after a pause
+ * on the lock screen, and Play there then reaches an app that cannot answer.
+ */
+let quiet: HTMLAudioElement | null = null
+export const AWAKE = 20 * 60_000 // then let the phone sleep, to spare the battery
+let sleepTimer: ReturnType<typeof setTimeout> | undefined
+let watchTimer: ReturnType<typeof setTimeout> | undefined
 let url: string | null = null
 /**
  * A song's bytes, kept in memory. While the app sleeps iOS can stop the process behind every link and
@@ -37,15 +45,38 @@ let savedAt = 0
 // A moment of silence. Playing it inside the tap lets iOS start songs later without one.
 const SILENCE = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA'
 
-export function attach(audio: HTMLAudioElement) {
+/** Five seconds of the faintest noise a file can hold: far too soft to hear, but sound to the phone. */
+function silence() {
+  const rate = 8000, size = rate * 5 * 2, v = new DataView(new ArrayBuffer(44 + size))
+  const text = (at: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(at + i, t.charCodeAt(i)) }
+  text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVEfmt ')
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
+  text(36, 'data'); v.setUint32(40, size, true)
+  for (let i = 0; i < size; i += 2) v.setInt16(44 + i, Math.random() < 0.5 ? 0 : 1, true)
+  let s = ''
+  for (const b of new Uint8Array(v.buffer)) s += String.fromCharCode(b)
+  return 'data:audio/wav;base64,' + btoa(s) // not a blob link: those can die while the phone sleeps
+}
+
+/** `silent` is only given on iPhone and iPad: a second player for the silence. */
+export function attach(audio: HTMLAudioElement, silent: HTMLAudioElement | null = null) {
   el = audio
+  quiet = silent
+  if (quiet) {
+    quiet.loop = true
+    quiet.preload = 'auto'
+    quiet.muted = true
+    quiet.src = silence()
+    quiet.addEventListener('playing', () => say(el.paused ? 'paused' : 'playing'))
+  }
   el.preload = 'auto'
   // This is a music player: its sound is not for the ring/silent switch to mute.
   const session = typeof navigator === 'undefined' ? undefined : (navigator as { audioSession?: { type: string } }).audioSession
   if (session) try { session.type = 'playback' } catch { /* not supported */ }
   const on = (name: string, f: () => void) => audio.addEventListener(name, () => { if (audio === el && url) f() })
-  on('play', () => { playing.value = wanted = true })
-  on('pause', () => { playing.value = false; wanted = false; pausedAt = Date.now(); void remember() })
+  on('play', () => { playing.value = wanted = true; say('playing') })
+  on('pause', () => { playing.value = false; wanted = false; pausedAt = Date.now(); say('paused'); tellSystem(); void remember() })
   on('timeupdate', () => {
     if (resumeAt) return
     position.value = el.currentTime
@@ -57,7 +88,7 @@ export function attach(audio: HTMLAudioElement) {
     tellSystem()
   })
   on('seeked', tellSystem)
-  on('playing', tellSystem)
+  on('playing', () => { letSleep(); tellSystem() })
   on('ended', () => {
     if (repeat.value === 'one') { seek(0); void el.play().catch(() => { playing.value = false }) }
     else if (hasNext.value) void go(nextIndex())
@@ -80,6 +111,35 @@ export function attach(audio: HTMLAudioElement) {
     // No seek-forward or seek-back handlers: iOS would show those instead of previous and next.
     m.setActionHandler('seekto', (d) => { if (d.seekTime != null) seek(d.seekTime) })
   }
+}
+
+/** Tells the lock screen which button to show; the silence must not count as playing. */
+function say(state: 'playing' | 'paused') {
+  if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) navigator.mediaSession.playbackState = state
+}
+function stayAwake() {
+  if (!quiet) return
+  quiet.muted = false
+  quiet.play()?.catch(() => {})
+  clearTimeout(sleepTimer)
+  sleepTimer = setTimeout(letSleep, AWAKE)
+}
+function letSleep() {
+  clearTimeout(sleepTimer)
+  if (!quiet) return
+  if (!quiet.paused) quiet.pause()
+  quiet.muted = true // or it could take the song's place on the lock screen
+}
+/** A song can claim to play while it stands still. Load it again then, and stop claiming if that fails too. */
+function watch(ms: number, tries = 2) {
+  clearTimeout(watchTimer)
+  if (!resumeAt) position.value = el.currentTime
+  const id = current.value?.id, at = position.value
+  watchTimer = setTimeout(() => {
+    if (!playing.value || current.value?.id !== id || position.value !== at) return
+    if (tries) { void again(true); watch(4000, tries - 1) }
+    else { el.pause(); playing.value = wanted = false; say('paused') }
+  }, ms)
 }
 
 function unlock() {
@@ -109,10 +169,7 @@ function again(play: boolean) {
 /** The app went out of sight, so iOS may put it to sleep. */
 export function slept() { tired = true }
 /** Back in sight: if the song claims to play but stands still, start it again. */
-export function woke() {
-  const at = el.currentTime
-  if (playing.value) setTimeout(() => { if (playing.value && !resumeAt && el.currentTime === at) void again(true) }, 1500)
-}
+export function woke() { if (playing.value) watch(700) }
 
 async function go(i: number, play = true) {
   const id = queue.value[i]
@@ -131,7 +188,7 @@ async function go(i: number, play = true) {
   url = null
   if (!song) { el.pause(); error.value = true; playing.value = wanted = false; return }
   url = URL.createObjectURL(new Blob([song.data], { type: song.type }))
-  tired = typeof document !== 'undefined' && document.hidden
+  tired = document.hidden
   wanted = play
   pausedAt = Date.now()
   el.src = url
@@ -228,10 +285,19 @@ export function enqueue(id: string, next: boolean): boolean {
 export function jumpTo(i: number) { unlock(); resumeAt = 0; return go(i) }
 export async function toggle(want = el.paused) {
   if (!current.value) return
-  if (!want && !error.value) return el.pause()
-  // After sleep or a longer pause the old link may be dead or silent, even if nothing says so.
-  if (error.value || !url || tired || Date.now() - pausedAt > 10_000) { unlock(); rescued = null; return again(true) }
+  // The silence starts first: the lock screen follows whichever player was used last.
+  if (!want && !error.value) { stayAwake(); return el.pause() }
+  // After sleep or a longer pause the old link may be dead or silent, even if nothing says so. Behind the lock
+  // screen a new one may never finish loading, so there the loaded song goes first; `error` and `watch` catch the rest.
+  if (error.value || !url || (!document.hidden && (tired || Date.now() - pausedAt > 10_000))) {
+    unlock()
+    rescued = null
+    const done = again(true)
+    watch(4000)
+    return done
+  }
   wanted = true
+  watch(2000)
   try { await el.play() } catch (e) { if ((e as Error).name !== 'AbortError') playing.value = false }
   if (resumeAt && el.readyState !== 0) { el.currentTime = resumeAt; resumeAt = 0 }
 }
@@ -272,6 +338,8 @@ export function reset() {
   url = held = ready = rescued = null
   wanted = false
   resumeAt = 0
+  clearTimeout(watchTimer)
+  letSleep()
   el.pause()
   el.removeAttribute('src')
   source = []

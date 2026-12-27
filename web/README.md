@@ -20,7 +20,8 @@ Automated tests run in Chromium. These need a real iPhone:
 2. Add to Home Screen, open it, add a few songs from Files, including one from iCloud Drive.
 3. Play an album, lock the phone. Sound continues, and the next song starts by itself.
 4. The lock screen shows title and cover; play, pause, previous and next work.
-5. Pause for ten minutes with the phone locked, take a call, or play a video elsewhere. Play carries on from the same place, with sound, and Next works.
+5. With the phone locked, pause, wait 10 seconds, and play. Sound comes back at once and the button is right. The same after 5 minutes.
+   Up to 20 minutes after a pause Songy plays silence, so iOS doesn’t put it to sleep. After that, or after a call or a video elsewhere, playing may need the app open; the song then carries on by itself or shows Play.
 6. Turn on Airplane Mode, close the app fully, reopen. Songs are there and play.
 7. Swipe from the left edge inside a screen, a sheet and the full player.
 8. Settings shows whether the songs are protected from clean-up.
