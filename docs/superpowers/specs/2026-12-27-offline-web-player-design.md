@@ -31,14 +31,20 @@ Porting the Android download path was ruled out: it copies music from Spotify
 without permission, and would need a server handling friends' logins.
 
 ## Screens
+- **Install page:** what an iPhone browser tab shows instead of the player: how to
+  add the app to the Home Screen, with pictures.
 - **Home:** recently played, recently added, playlists, a few free-music picks
-  when online. When empty: "Add music files" and "Find free music".
+  when online. When empty, the main button is "Find free music"; the second is
+  "Add music files", with a short guide to getting files into the Files app.
+  Offline and empty, it says to connect once to find music.
 - **Search:** saved songs first, then the free catalogue. Offline, the catalogue
   section says it needs a connection; saved songs still work.
 - **Library:** Songs, Albums, Artists, Playlists, Liked; sort by recent or name.
 - **Album / artist / playlist:** cover, play, shuffle, track list.
-- **Mini player and full player:** cover, scrubber, previous / play / next,
-  shuffle, repeat, like, queue.
+- **Mini player:** cover, title, play, next; tap or swipe up to open.
+- **Full player:** cover, title, artist, like, more, scrubber, previous / play /
+  next, shuffle, repeat, queue. Nothing else: no lyrics or devices button, and no
+  volume slider, because iPhones ignore volume set by a web page.
 - **Settings:** space used, whether storage is protected, export and import of
   playlists and likes, delete all music.
 
@@ -51,10 +57,41 @@ without permission, and would need a server handling friends' logins.
 - Files the phone can't play are reported by name; the rest are still added.
 - If space runs out, the current song fails with a clear message and nothing
   already saved is touched.
-- Removing a song asks first and also removes it from playlists.
+- Removing one song happens at once and shows "Undo" for 8 seconds; the audio is
+  only deleted after that. Undo also restores its playlists and likes. Removing
+  several songs, a playlist or all music asks first.
 - Queue, position, shuffle and repeat survive closing the app.
-- In a normal Safari tab, the app explains how to install it and that songs are
-  safer once installed.
+- On iPhone and iPad, music can only be added once the app is installed. Safari
+  and an installed app keep separate storage, so songs added in a tab would be
+  missing after installing. Other devices can use it in a tab.
+- Saved songs carry no mark. Only the exceptions are marked: "Online" for a free
+  song not yet saved, a progress ring while downloading, "Failed, tap to retry".
+- The backup button says "Songs are not included. Keep your original files."
+
+## Look and feel
+Follow `DESIGN.md`, not the Android full player, where the two differ: light 28 px
+title, 14 px cover corners, split-light scrubber, ring on the play button. Liking
+is always a heart. Split light marks only what is playing, picked or in progress.
+
+- **Tabs:** Home, Search and Library always show icon and label. Unselected tabs
+  use the 60 % ink (6.3:1 dark, 4.6:1 light), never the 38 % ink, which fails.
+  The 38 % ink is for decoration only.
+- **Contrast:** text at least 4.5:1, icons and control edges at least 3:1, in dark
+  and light, including over cover artwork.
+- **Safe areas:** nothing under the notch, Dynamic Island or home bar. The dock
+  sits above the home bar; lists end clear of the dock.
+- **Back:** every screen, sheet and the full player is a browser history step, so
+  the iPhone edge swipe goes back. No own gesture starts at the screen edge.
+- **Touch:** targets at least 44 px. Text fields at least 16 px, so iOS doesn't zoom.
+- **Landscape and tablet:** when height is short, the cover sits beside the
+  controls. From 768 px wide, tabs become a side rail and lists use columns.
+- **Text size:** layouts survive text at 200 % without cutting off controls.
+- **Reduced motion:** all movement becomes a short fade or nothing.
+- **Glass:** solid surfaces by default. Blur is a setting, and only becomes the
+  default if it scrolls smoothly in the iPhone check.
+- **Screen readers:** native buttons and range inputs. The scrubber is labelled
+  "Seek" and reads "1:20 of 3:45". Song changes, downloads and errors are
+  announced; screens have real headings.
 
 ## How it is built (builder's calls)
 - New `web/` folder: TypeScript, Preact, Vite. Static files only.
@@ -87,16 +124,21 @@ without permission, and would need a server handling friends' logins.
    This was checked with curl, so confirm it in a real browser at build step 3.
 2. **Real iPhone (after the first playable version).** Check install, airplane
    mode, playback with the screen locked, moving to the next song while locked,
+   edge-swipe back, VoiceOver on the player, scrolling with blur on, whether
+   storage really is separate from Safari's and volume really is ignored,
    and that songs remain after more than 7 days. Reports conflict on whether iOS
    clears installed web apps, so this can't be settled from documentation.
 
 ## Testing
 - Unit tests: tags, duplicates, queue / shuffle / repeat, licence filter.
 - Browser tests (Playwright, Chromium): import, play, reload offline, download,
-  cancel, storage full, delete. These don't replace the iPhone check.
+  cancel, storage full, remove and undo, install page on an iPhone browser.
+  These don't replace the iPhone check.
+- Layout checks at 390x844, 844x390 and 820x1180, dark and light, plus 200 % text,
+  reduced motion and an automated accessibility scan.
 
 ## Build order
-1. App shell, install, offline, add files, library, playback, lock screen.
-   Then the iPhone check.
+1. App shell, install page, offline, add files, library, playback, lock screen.
+   Then the iPhone check. Until step 3, the empty Home offers only "Add music files".
 2. Playlists, likes, queue, shuffle, repeat, export / import.
-3. Free-music search and download.
+3. Free-music search and download. Share the link with friends after this step.
