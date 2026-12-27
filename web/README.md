@@ -1,0 +1,27 @@
+# Songy for the web
+
+Plays your own music files, online or off. Songs stay in the browser's storage on your device; nothing is uploaded.
+
+```bash
+npm install
+npm run dev      # develop
+npm test         # logic tests
+npm run build    # built app in dist/
+npm run e2e      # browser tests against dist/ (build first)
+```
+
+Hosting: `.github/workflows/web.yml` publishes to GitHub Pages from `main`. Turn it on once in the repository settings: Pages, Source, GitHub Actions.
+
+## iPhone check
+
+Automated tests run in Chromium. These need a real iPhone:
+
+1. Open the link in Safari. The install steps show and match what Safari looks like.
+2. Add to Home Screen, open it, add a few songs from Files, including one from iCloud Drive.
+3. Play an album, lock the phone. Sound continues, and the next song starts by itself.
+4. The lock screen shows title and cover; play, pause, previous and next work.
+5. Take a call or play a video elsewhere, then return. Play works again.
+6. Turn on Airplane Mode, close the app fully, reopen. Songs are there and play.
+7. Swipe from the left edge inside a screen, a sheet and the full player.
+8. Settings shows whether the songs are protected from clean-up.
+9. Come back after a week. The songs are still there.
