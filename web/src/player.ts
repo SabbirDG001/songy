@@ -16,7 +16,18 @@ export const hasNext = computed(() => nextIndex() >= 0)
 
 let el: HTMLAudioElement
 let url: string | null = null
-let ready: { id: string; url: string } | null = null // the next song, ready so it can start while the phone is locked
+/**
+ * A song's bytes, kept in memory. While the app sleeps iOS can stop the process behind every link and
+ * stored file handed out so far; from these a new link can be made at once, even inside a tap.
+ */
+interface Held { id: string; data: BlobPart; type: string }
+const KEEP = 80 * 1024 * 1024 // bigger files stay on disk, to spare the phone's memory
+let held: Held | null = null // the current song
+let ready: Held | null = null // the next one, so it can start while the phone is locked
+let wanted = false // should be sounding, even if the file was just lost
+let tired = false // slept since its link was made
+let pausedAt = 0
+let rescued: { id: string; at: number } | null = null
 let source: string[] = [] // the same songs in their original order, for turning shuffle off
 let turn = 0 // newest request wins when songs are tapped quickly
 let resumeAt = 0
@@ -29,9 +40,12 @@ const SILENCE = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 export function attach(audio: HTMLAudioElement) {
   el = audio
   el.preload = 'auto'
+  // This is a music player: its sound is not for the ring/silent switch to mute.
+  const session = typeof navigator === 'undefined' ? undefined : (navigator as { audioSession?: { type: string } }).audioSession
+  if (session) try { session.type = 'playback' } catch { /* not supported */ }
   const on = (name: string, f: () => void) => audio.addEventListener(name, () => { if (audio === el && url) f() })
-  on('play', () => { playing.value = true })
-  on('pause', () => { playing.value = false; void remember() })
+  on('play', () => { playing.value = wanted = true })
+  on('pause', () => { playing.value = false; wanted = false; pausedAt = Date.now(); void remember() })
   on('timeupdate', () => {
     if (resumeAt) return
     position.value = el.currentTime
@@ -49,7 +63,14 @@ export function attach(audio: HTMLAudioElement) {
     else if (hasNext.value) void go(nextIndex())
     else { playing.value = false; seek(0) }
   })
-  on('error', () => { error.value = true; playing.value = false })
+  on('error', () => {
+    const id = queue.value[index.value]!, at = resumeAt || position.value
+    // Usually the link died while the app slept. Make a new one, and give up only if that fails at the same spot.
+    if (!(rescued?.id === id && Math.abs(rescued.at - at) < 1)) {
+      rescued = { id, at }
+      void again(wanted)
+    } else { error.value = true; playing.value = wanted = false }
+  })
   if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
     const m = navigator.mediaSession
     m.setActionHandler('play', () => void toggle(true))
@@ -69,12 +90,28 @@ function unlock() {
   el.play()?.catch(() => { unlocked = false })
 }
 
-async function load(id: string): Promise<string | null> {
-  if (ready?.id === id) { const u = ready.url; ready = null; return u }
-  try {
-    const blob = await db.getAudio(id)
-    return blob ? URL.createObjectURL(blob) : null
-  } catch { return null }
+async function load(id: string): Promise<Held | null> {
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const blob = await db.getAudio(id)
+      if (!blob) return null
+      return { id, type: blob.type, data: blob.size > KEEP ? blob : await blob.arrayBuffer() }
+    } catch { /* lost between finding and reading it: look it up again */ }
+  }
+  return null
+}
+const inMemory = (h: Held | null, id: string) => (h?.id === id && h.data instanceof ArrayBuffer ? h : null)
+/** Loads the current song anew, at the same place. */
+function again(play: boolean) {
+  resumeAt ||= position.value
+  return go(index.value, play)
+}
+/** The app went out of sight, so iOS may put it to sleep. */
+export function slept() { tired = true }
+/** Back in sight: if the song claims to play but stands still, start it again. */
+export function woke() {
+  const at = el.currentTime
+  if (playing.value) setTimeout(() => { if (playing.value && !resumeAt && el.currentTime === at) void again(true) }, 1500)
 }
 
 async function go(i: number, play = true) {
@@ -86,17 +123,21 @@ async function go(i: number, play = true) {
   duration.value = byId.value.get(id)?.duration ?? 0
   error.value = false
   showOnLockScreen()
-  const u = ready?.id === id ? ready.url : null
-  if (u) ready = null
-  const src = u ?? (await load(id))
-  if (mine !== turn) { if (src) URL.revokeObjectURL(src); return }
+  const song = inMemory(held, id) ?? inMemory(ready, id) ?? (await load(id))
+  if (mine !== turn) return
+  if (ready?.id === id) ready = null
+  held = song
   if (url) URL.revokeObjectURL(url)
-  url = src
-  if (!src) { el.pause(); error.value = true; playing.value = false; return }
-  el.src = src
+  url = null
+  if (!song) { el.pause(); error.value = true; playing.value = wanted = false; return }
+  url = URL.createObjectURL(new Blob([song.data], { type: song.type }))
+  tired = typeof document !== 'undefined' && document.hidden
+  wanted = play
+  pausedAt = Date.now()
+  el.src = url
   if (play) {
     try { await el.play() } catch (e) {
-      if (mine === turn && (e as Error).name !== 'AbortError') { playing.value = false; if ((e as Error).name !== 'NotAllowedError') error.value = true }
+      if (mine === turn && (e as Error).name !== 'AbortError') { playing.value = false }
     }
     if (mine === turn) void markPlayed(id)
   }
@@ -106,13 +147,11 @@ async function go(i: number, play = true) {
 
 async function prepare() {
   const id = queue.value[nextIndex()]
-  if (ready && ready.id !== id) { URL.revokeObjectURL(ready.url); ready = null }
-  if (!id || ready) return
+  if (ready?.id !== id) ready = null
+  if (!id || ready || held?.id === id) return
   const mine = turn
-  const u = await load(id)
-  if (!u) return
-  if (mine === turn && !ready && queue.value[nextIndex()] === id) ready = { id, url: u }
-  else URL.revokeObjectURL(u)
+  const song = await load(id)
+  if (song && mine === turn && !ready && queue.value[nextIndex()] === id) ready = song
 }
 
 export function playList(ids: string[], start = 0) {
@@ -189,8 +228,10 @@ export function enqueue(id: string, next: boolean): boolean {
 export function jumpTo(i: number) { unlock(); resumeAt = 0; return go(i) }
 export async function toggle(want = el.paused) {
   if (!current.value) return
-  if (error.value || !url) { unlock(); return go(index.value) }
-  if (!want) return el.pause()
+  if (!want && !error.value) return el.pause()
+  // After sleep or a longer pause the old link may be dead or silent, even if nothing says so.
+  if (error.value || !url || tired || Date.now() - pausedAt > 10_000) { unlock(); rescued = null; return again(true) }
+  wanted = true
   try { await el.play() } catch (e) { if ((e as Error).name !== 'AbortError') playing.value = false }
   if (resumeAt && el.readyState !== 0) { el.currentTime = resumeAt; resumeAt = 0 }
 }
@@ -228,8 +269,8 @@ export async function dropFromQueue(id: string) {
 export function reset() {
   turn++
   if (url) URL.revokeObjectURL(url)
-  if (ready) URL.revokeObjectURL(ready.url)
-  url = ready = null
+  url = held = ready = rescued = null
+  wanted = false
   resumeAt = 0
   el.pause()
   el.removeAttribute('src')

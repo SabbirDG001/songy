@@ -59,14 +59,16 @@ const coverUrl = (id: string) => {
 }
 /** Decorative: the title always stands next to it. */
 export function Cover({ id, class: c = '', icon = 'note' }: { id: string | null; class?: string; icon?: IconName }) {
-  const [src, set] = useState<string | null>(null)
+  const [src, set] = useState<string | null>(null), [tries, again] = useState(0)
   useEffect(() => {
     let on = true
     set(null)
     if (id) void coverUrl(id).then((u) => { if (on) set(u) })
     return () => { on = false }
-  }, [id])
-  return <span class={'cover ' + c}>{src ? <img src={src} alt="" decoding="async" draggable={false} /> : <Icon name={icon} size={22} />}</span>
+  }, [id, tries])
+  // The picture's link died while the app slept: read it again, once.
+  const lost = () => { if (id && !tries) { urls.delete(id); again(1) } }
+  return <span class={'cover ' + c}>{src ? <img src={src} onError={lost} alt="" decoding="async" draggable={false} /> : <Icon name={icon} size={22} />}</span>
 }
 
 export const RoundButton = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) =>
