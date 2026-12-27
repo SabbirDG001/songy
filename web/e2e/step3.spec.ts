@@ -29,7 +29,7 @@ test('finds free music, plays it online, keeps it, and plays it with no connecti
   expect((await audio(page)).paused).toBe(false)
   await expect(page.getByText('Saved “Low Water”')).toBeVisible()
   await expect(row(page, 'High Water')).toContainText('Online')
-  await page.getByRole('button', { name: /^Download \d/ }).click()
+  await page.getByRole('button', { name: /^Download( all)? \(/ }).click()
   await expect(page.getByText('All saved on this device')).toBeVisible()
   await page.evaluate(() => navigator.serviceWorker.ready)
   await context.setOffline(true)
@@ -45,7 +45,7 @@ test('finds free music, plays it online, keeps it, and plays it with no connecti
 test('a download shows progress, can be cancelled, and leaves nothing behind', async ({ page }) => {
   const go = await hold(page)
   await openRelease(page)
-  await page.getByRole('button', { name: /^Download \d/ }).click()
+  await page.getByRole('button', { name: /^Download( all)? \(/ }).click()
   await expect(row(page, 'Low Water')).toContainText('Downloading')
   await expect(row(page, 'High Water')).toContainText('Waiting')
   await expect(page.getByText('Downloading 2 songs. Keep Songy open.')).toBeVisible()
