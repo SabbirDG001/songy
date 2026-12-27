@@ -1,6 +1,6 @@
 # Offline web player: design
 
-Status: awaiting approval
+Status: approved 2026-12-27
 
 ## Why
 Friends with iPhones can't use the Android app. They need a player they can
