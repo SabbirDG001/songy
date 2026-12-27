@@ -67,9 +67,9 @@ without permission, and would need a server handling friends' logins.
 - **Tags:** read title, artist, album, track number and cover in the browser;
   fall back to the file name.
 - **Catalogue:** behind one small interface (`search`, `getTracks`, `download`),
-  so the source can be changed without touching the screens. First choice is the
-  Internet Archive (no key). Alternative is Jamendo, which needs a free client ID
-  and marks which tracks may be downloaded.
+  so the source can be changed without touching the screens. Uses the Internet
+  Archive's netlabels collection (no key). Jamendo is the fallback; it needs a
+  free client ID and marks which tracks may be downloaded.
 - **Hosting:** GitHub Pages through a new workflow, deployed from `main`. The
   user turns Pages on in the repository settings. All paths are relative so it
   works under `/songy/`.
@@ -77,9 +77,14 @@ without permission, and would need a server handling friends' logins.
   closely resembles Spotify's. Working name: "Songy".
 
 ## To settle early
-1. **Catalogue access (before any catalogue work).** A web page must be allowed
-   to search it and read its audio files (CORS). Not confirmed yet. If the
-   Internet Archive fails, try Jamendo; if both fail, come back to the user.
+1. **Catalogue access: checked 2026-12-27, usable.** With a web page's `Origin`,
+   the Internet Archive's search (`/advancedsearch.php`), details
+   (`/metadata/<id>`) and `/cors/<id>/<file>` all returned headers that allow
+   cross-site reading. The netlabels collection listed 61,702 releases with a
+   Creative Commons licence. `/cors/` ignored a byte-range request, so use it for
+   downloads and the ordinary `/download/` link for playing before download.
+   That link redirects to other archive.org servers, which were not tested.
+   This was checked with curl, so confirm it in a real browser at build step 3.
 2. **Real iPhone (after the first playable version).** Check install, airplane
    mode, playback with the screen locked, moving to the next song while locked,
    and that songs remain after more than 7 days. Reports conflict on whether iOS
