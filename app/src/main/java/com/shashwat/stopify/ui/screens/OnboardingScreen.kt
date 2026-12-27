@@ -1,11 +1,13 @@
 package com.shashwat.stopify.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shashwat.stopify.R
 import com.shashwat.stopify.ui.components.Eyebrow
 import com.shashwat.stopify.ui.theme.PaneShape
 import com.shashwat.stopify.ui.theme.glassFill
@@ -22,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,14 +71,14 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.onBackground),
+                        .background(colorResource(R.color.ic_launcher_background)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
+                    // The launcher layer is 108dp with a 72dp visible centre, so the box crops it like a launcher does.
+                    Image(
+                        painter = painterResource(R.mipmap.ic_launcher_foreground),
                         contentDescription = "Stopify Logo",
-                        tint = MaterialTheme.colorScheme.background,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.requiredSize(108.dp)
                     )
                 }
 
