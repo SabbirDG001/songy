@@ -1,6 +1,8 @@
 # Songy for the web
 
-Plays your own music files, online or off. Songs stay in the browser's storage on your device; nothing is uploaded.
+Plays your own music files, online or off, and finds free music to keep. Songs stay in the browser's storage on your device; nothing is uploaded.
+
+Free music comes from the netlabels collection of the [Internet Archive](https://archive.org/details/netlabels), Creative Commons and public domain only. `src/catalogue.ts` is the one file that knows it. Searches go to archive.org.
 
 ```bash
 npm install
@@ -29,3 +31,6 @@ Automated tests run in Chromium. These need a real iPhone:
 10. Naming a playlist: the keyboard doesn't cover the text field.
 11. With shuffle or repeat on and the phone locked, the next song still starts.
 12. Come back after a week. The songs are still there.
+13. Search, open a free release, play a song before downloading it, and skip to its middle.
+14. Download that release. It goes on while you use Songy; if you leave the app it may stop, and the song then says “Failed, tap to retry”. Then play it in Airplane Mode.
+15. With the phone locked, an online song goes on to the next one, and pause and play work.

@@ -1,6 +1,7 @@
 import { batch, computed, signal } from '@preact/signals'
+import { streamUrl } from './catalogue'
 import * as db from './db'
-import { byId, markPlayed } from './library'
+import { byId, find, markPlayed, meet, online, savedAs } from './library'
 
 export const queue = signal<string[]>([])
 export const index = signal(-1)
@@ -8,7 +9,7 @@ export const playing = signal(false)
 export const position = signal(0)
 export const duration = signal(0)
 export const error = signal(false)
-export const current = computed(() => byId.value.get(queue.value[index.value] ?? '') ?? null)
+export const current = computed(() => find(queue.value[index.value] ?? '') ?? null)
 export const shuffle = signal(false)
 export const repeat = signal<'off' | 'all' | 'one'>('off')
 const nextIndex = () => (index.value < queue.value.length - 1 ? index.value + 1 : repeat.value === 'all' && queue.value.length ? 0 : -1)
@@ -130,9 +131,14 @@ function letSleep() {
   if (!quiet.paused) quiet.pause()
   quiet.muted = true // or it could take the song's place on the lock screen
 }
+/** The address of a free song that is not on this device. */
+const streamOf = (id: string) => { const t = byId.value.has(id) ? undefined : online.value.get(id); return t?.free && streamUrl(t.free) }
+const isStream = () => !!url?.startsWith('https:')
+const drop = () => { if (url?.startsWith('blob:')) URL.revokeObjectURL(url); url = null }
 /** A song can claim to play while it stands still. Load it again then, and stop claiming if that fails too. */
 function watch(ms: number, tries = 2) {
   clearTimeout(watchTimer)
+  if (isStream()) ms = 15_000 // the network may just be slow
   if (!resumeAt) position.value = el.currentTime
   const id = current.value?.id, at = position.value
   watchTimer = setTimeout(() => {
@@ -177,17 +183,19 @@ async function go(i: number, play = true) {
   const mine = ++turn
   index.value = i
   position.value = resumeAt
-  duration.value = byId.value.get(id)?.duration ?? 0
+  duration.value = find(id)?.duration ?? 0
   error.value = false
   showOnLockScreen()
-  const song = inMemory(held, id) ?? inMemory(ready, id) ?? (await load(id))
+  const web = streamOf(id)
+  const song = web ? null : inMemory(held, id) ?? inMemory(ready, id) ?? (await load(id))
   if (mine !== turn) return
   if (ready?.id === id) ready = null
   held = song
-  if (url) URL.revokeObjectURL(url)
-  url = null
-  if (!song) { el.pause(); error.value = true; playing.value = wanted = false; return }
-  url = URL.createObjectURL(new Blob([song.data], { type: song.type }))
+  drop()
+  // Only fetched once it is played, so opening the app offline shows no error.
+  if (web && !play) { el.pause(); el.removeAttribute('src'); playing.value = wanted = false; void remember(); return }
+  if (!song && !web) { el.pause(); error.value = true; playing.value = wanted = false; return }
+  url = web ?? URL.createObjectURL(new Blob([song!.data], { type: song!.type }))
   tired = document.hidden
   wanted = play
   pausedAt = Date.now()
@@ -205,7 +213,7 @@ async function go(i: number, play = true) {
 async function prepare() {
   const id = queue.value[nextIndex()]
   if (ready?.id !== id) ready = null
-  if (!id || ready || held?.id === id) return
+  if (!id || ready || held?.id === id || streamOf(id)) return
   const mine = turn
   const song = await load(id)
   if (song && mine === turn && !ready && queue.value[nextIndex()] === id) ready = song
@@ -289,7 +297,7 @@ export async function toggle(want = el.paused) {
   if (!want && !error.value) { stayAwake(); return el.pause() }
   // After sleep or a longer pause the old link may be dead or silent, even if nothing says so. Behind the lock
   // screen a new one may never finish loading, so there the loaded song goes first; `error` and `watch` catch the rest.
-  if (error.value || !url || (!document.hidden && (tired || Date.now() - pausedAt > 10_000))) {
+  if (error.value || !url || (!document.hidden && (tired || (!isStream() && Date.now() - pausedAt > 10_000)))) {
     unlock()
     rescued = null
     const done = again(true)
@@ -316,6 +324,23 @@ export function seek(s: number) {
   tellSystem()
 }
 
+/** An online song was saved: the saved one takes its place. What is sounding goes on. */
+export function swapInQueue(from: string, to: string) {
+  if (!queue.value.includes(from)) return
+  const now = queue.value[index.value]
+  // The saved copy may be in the queue already; a song is there only once.
+  const swap = (list: string[]) => {
+    const keep = now === to ? to : from
+    return list.filter((x) => x !== (keep === from ? to : from)).map((x) => (x === from ? to : x))
+  }
+  batch(() => {
+    source = swap(source)
+    queue.value = swap(queue.value)
+    index.value = queue.value.indexOf(now === from ? to : now!)
+  })
+  changed()
+}
+
 /** Takes a removed song out of the list, moving on if it was the one playing. */
 export async function dropFromQueue(id: string) {
   const at = queue.value.indexOf(id)
@@ -334,8 +359,8 @@ export async function dropFromQueue(id: string) {
 
 export function reset() {
   turn++
-  if (url) URL.revokeObjectURL(url)
-  url = held = ready = rescued = null
+  drop()
+  held = ready = rescued = null
   wanted = false
   resumeAt = 0
   clearTimeout(watchTimer)
@@ -351,22 +376,24 @@ export function reset() {
   void db.setKV('player', null)
 }
 
-interface Saved { queue: string[]; source?: string[]; index: number; position: number }
+interface Saved { queue: string[]; source?: string[]; index: number; position: number; online?: db.Track[] }
 export async function remember() {
   if (index.value < 0) return
   savedAt = position.value
-  await db.setKV('player', { queue: queue.value, source, index: index.value, position: position.value } satisfies Saved).catch(() => {})
+  await db.setKV('player', { queue: queue.value, source, index: index.value, position: position.value, online: queue.value.flatMap((id) => (byId.value.has(id) ? [] : online.value.get(id) ?? [])) } satisfies Saved).catch(() => {})
 }
 export async function restore() {
   loadModes()
   const s = await db.getKV<Saved | null>('player')
   if (!s) return
-  const playingId = s.queue[s.index]
-  const ids = s.queue.filter((id) => byId.value.has(id))
+  meet(s.online ?? [])
+  const known = (list: string[]) => [...new Set(list.map((id) => savedAs.value.get(id) ?? id))].filter((id) => find(id))
+  const playingId = s.queue[s.index] && (savedAs.value.get(s.queue[s.index]!) ?? s.queue[s.index])
+  const ids = known(s.queue)
   if (!ids.length) return
   const at = playingId ? ids.indexOf(playingId) : -1
   queue.value = ids
-  source = s.source?.filter((id) => byId.value.has(id)) ?? [...ids]
+  source = s.source ? known(s.source) : [...ids]
   resumeAt = at >= 0 ? s.position : 0
   await go(Math.max(at, 0), false)
 }
@@ -376,6 +403,10 @@ async function showOnLockScreen() {
   if (!t || typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return
   const info = { title: t.title, artist: t.artist, album: t.album }
   navigator.mediaSession.metadata = new MediaMetadata(info)
+  if (t.coverId?.startsWith('https:')) {
+    navigator.mediaSession.metadata = new MediaMetadata({ ...info, artwork: [{ src: t.coverId }] })
+    return
+  }
   const blob = t.coverId && (await db.getCover(t.coverId).catch(() => undefined))
   if (!blob || current.value?.id !== t.id) return
   const r = new FileReader()

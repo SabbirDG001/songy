@@ -65,4 +65,5 @@ export const link = (path: string) => ({
 })
 export const albumPath = (key: string) => '/album/' + encodeURIComponent(key)
 export const playlistPath = (id: string) => '/playlist/' + encodeURIComponent(id)
+export const freePath = (id: string) => '/free/' + encodeURIComponent(id)
 export const artistPath = (name: string) => '/artist/' + encodeURIComponent(name)

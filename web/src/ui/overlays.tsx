@@ -1,13 +1,15 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { createPlaylist, deletePlaylist, likes, playlists, renamePlaylist, toggleLike } from '../collections'
+import { downloads } from '../downloads'
 import { count } from '../format'
 import { importing } from '../importer'
-import { albumKey, byId, tracks } from '../library'
+import { albumKey, byId, find, savedAs, tracks } from '../library'
 import { current, dropFromQueue, index, jumpTo, queue } from '../player'
-import { albumPath, artistPath, back, backAsync, go, openOverlay, playlistPath, route } from '../router'
-import { putInPlaylist, queueSong, remove, removeAll, report, say, takeFromPlaylist, toast } from './actions'
+import { albumPath, artistPath, freePath, back, backAsync, go, openOverlay, playlistPath, route } from '../router'
+import { keep, putInPlaylist, queueSong, remove, removeAll, report, say, takeFromPlaylist, toast } from './actions'
 import { Cover, Icon } from './bits'
+import { Source } from './free'
 
 function Sheet({ label, top, children }: { label: string; top?: boolean; children: ComponentChildren }) {
   const d = useRef<HTMLDialogElement>(null)
@@ -18,10 +20,30 @@ function Sheet({ label, top, children }: { label: string; top?: boolean; childre
   )
 }
 
+function OnlineSheet({ id }: { id: string }) {
+  const t = find(id)!, busy = ['waiting', 'loading'].includes(downloads.value.get(id)?.state ?? '')
+  return (
+    <Sheet label={`Options for ${t.title}`}>
+      <div class="sheethead"><Cover id={t.coverId} /><span class="names"><b dir="auto">{t.title}</b><span dir="auto">{t.artist}</span></span></div>
+      <button disabled={busy} onClick={() => { void keep([t]); back() }}><Icon name="download" />{busy ? 'Downloading…' : 'Download to this device'}</button>
+      <button onClick={async () => { await backAsync(); queueSong(id, true) }}><Icon name="next" />Play next</button>
+      <button onClick={async () => { await backAsync(); queueSong(id, false) }}><Icon name="queue" />Add to queue</button>
+      <button onClick={() => go(freePath(t.free!.release))}><Icon name="album" />Go to release</button>
+      <p>Download it to like it or add it to a playlist.</p>
+      <Source of={t.free!} />
+      <button class="cancel" onClick={back}>Cancel</button>
+    </Sheet>
+  )
+}
+
 function SongSheet({ id }: { id: string }) {
-  const t = byId.value.get(id)
-  useEffect(() => { if (!t) back() }, [!t])
+  // A song that finishes downloading while its options are open becomes the saved one.
+  const t = byId.value.get(savedAs.value.get(id) ?? id)
+  const online = !t && find(id)
+  useEffect(() => { if (!t && !online) back() }, [!t && !online])
+  if (online) return <OnlineSheet id={id} />
   if (!t) return null
+  id = t.id
   const liked = likes.value.has(id)
   const [, screen, arg = ''] = route.value.path.split('/')
   const list = screen === 'playlist' && !route.value.now ? playlists.value.find((p) => p.id === decodeURIComponent(arg) && p.songs.includes(id)) : undefined
@@ -36,6 +58,7 @@ function SongSheet({ id }: { id: string }) {
       <button onClick={() => go(albumPath(albumKey(t)))}><Icon name="album" />Go to album</button>
       <button onClick={() => go(artistPath(t.artist))}><Icon name="person" />Go to artist</button>
       <button class="danger" onClick={async () => { await backAsync(); await remove(id) }}><Icon name="trash" />Remove from this device</button>
+      {t.free && <Source of={t.free} />}
       <button class="cancel" onClick={back}>Cancel</button>
     </Sheet>
   )
@@ -116,7 +139,7 @@ function Queue() {
       {!rest.length && <p>Nothing after this. Use “Add to queue” in any song’s options.</p>}
       <ul aria-label="Next up">
         {rest.slice(0, SHOWN).map((id, i) => {
-          const s = byId.value.get(id)
+          const s = find(id)
           return s && (
             <li key={id} class="queued">
               <button onClick={() => void jumpTo(from + i)}><Cover id={s.coverId} /><span class="names"><b dir="auto">{s.title}</b><span dir="auto">{s.artist}</span></span></button>

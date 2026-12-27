@@ -22,7 +22,7 @@ const TYPES: Record<string, string> = {
 }
 const hash = async (buf: ArrayBuffer) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('')
-const isFull = (e: unknown) => (e as { name?: string } | null)?.name === 'QuotaExceededError'
+export const isFull = (e: unknown) => (e as { name?: string } | null)?.name === 'QuotaExceededError'
 
 export async function importFiles(files: File[], deps: Deps = { probe, tags: readTags, shrink: shrinkCover }): Promise<ImportResult> {
   const result: ImportResult = { added: 0, duplicates: [], failed: [] }
@@ -51,12 +51,23 @@ export async function importFiles(files: File[], deps: Deps = { probe, tags: rea
   return result
 }
 
-async function save(id: string, buf: ArrayBuffer, file: File, deps: Deps): Promise<Track> {
+/** Adds a downloaded song under the names shown when it was chosen. */
+export async function addSong(buf: ArrayBuffer, name: string, info: Track & { art?: Blob }, deps: Deps = { probe, tags: readTags, shrink: shrinkCover }): Promise<Track> {
+  const id = await hash(buf)
+  await undoRemove(id)
+  const had = byId.value.get(id)
+  const track = had ? { ...had, free: info.free } : await save(id, buf, new File([], name), deps, info)
+  if (had) await db.updateTrack(track)
+  addToLibrary(track)
+  return track
+}
+
+async function save(id: string, buf: ArrayBuffer, file: File, deps: Deps, info?: Track & { art?: Blob }): Promise<Track> {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   const audio = new Blob([buf], { type: file.type.startsWith('audio/') ? file.type : (TYPES[ext] ?? 'audio/mpeg') })
   const length = await deps.probe(audio).catch(() => { throw new Error('unplayable') })
   const tags = await deps.tags(audio).catch((): Tags => ({}))
-  const art = tags.cover && (await deps.shrink(tags.cover))
+  const picture = tags.cover ?? info?.art, art = picture && (await deps.shrink(picture))
   const cover = art && { id: await hash(await art.arrayBuffer()), blob: art }
   const artist = tags.artist?.trim() || UNKNOWN_ARTIST
   const track: Track = {
@@ -64,6 +75,10 @@ async function save(id: string, buf: ArrayBuffer, file: File, deps: Deps): Promi
     album: tags.album?.trim() || UNKNOWN_ALBUM, albumArtist: tags.albumArtist?.trim() || artist,
     trackNo: tags.trackNo ?? 0, discNo: tags.discNo ?? 1, duration: length ?? tags.duration ?? 0,
     coverId: cover?.id ?? null, size: audio.size, addedAt: Date.now(), playedAt: 0, removedAt: 0,
+  }
+  if (info) {
+    const { title, artist, album, albumArtist, trackNo, discNo, free } = info
+    Object.assign(track, { title, artist, album, albumArtist, trackNo, discNo, free })
   }
   await (deps.put ?? db.putSong)(track, audio, cover || undefined)
   return track

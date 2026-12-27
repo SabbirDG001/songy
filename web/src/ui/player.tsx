@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { likes, toggleLike } from '../collections'
 import { time } from '../format'
-import { albumKey } from '../library'
+import { albumKey, byId } from '../library'
 import { current, cycleRepeat, duration, error, hasNext, next, playing, position, previous, repeat, seek, setShuffle, shuffle, toggle } from '../player'
-import { albumPath, artistPath, back, go, openNow, openOverlay } from '../router'
+import { albumPath, artistPath, freePath, back, go, openNow, openOverlay } from '../router'
 import { Cover, Icon, RoundButton } from './bits'
+import { connected, SaveNow } from './free'
 
 /** Calls [done] after a mostly vertical drag of [far] px. Negative means upwards. */
 const swipe = (far: number, done: () => void) => {
@@ -17,6 +18,7 @@ const swipe = (far: number, done: () => void) => {
     },
   }
 }
+const cantPlay = () => (current.value?.free && !byId.value.has(current.value.id) && !connected.value ? 'This song needs a connection' : 'Couldn’t play this song')
 const playLabel = () => (error.value ? 'Try again' : playing.value ? 'Pause' : 'Play')
 
 export function MiniPlayer() {
@@ -25,7 +27,7 @@ export function MiniPlayer() {
   return (
     <section class="mini glass" aria-label="Now playing">
       <button class="open" onClick={openNow} {...swipe(-24, openNow)}>
-        <span class="sr">Open player: </span><Cover id={t.coverId} /><span class="names"><b dir="auto">{t.title}</b><span dir="auto">{error.value ? 'Couldn’t play this song' : t.artist}</span></span>
+        <span class="sr">Open player: </span><Cover id={t.coverId} /><span class="names"><b dir="auto">{t.title}</b><span dir="auto">{error.value ? cantPlay() : t.artist}</span></span>
       </button>
       <button class="play" aria-label={playLabel()} onClick={() => void toggle()}><Icon name={playing.value ? 'pause' : 'play'} /></button>
       <button class="plain" aria-label="Next song" disabled={!hasNext.value} onClick={() => void next()}><Icon name="next" /></button>
@@ -61,7 +63,7 @@ export function FullPlayer() {
   // The last song was removed, or the app opened here with nothing to play.
   useEffect(() => { if (!t) back() }, [!t])
   if (!t) return null
-  const liked = likes.value.has(t.id), rep = repeat.value
+  const saved = byId.value.has(t.id), liked = likes.value.has(t.id), rep = repeat.value
   return (
     <div class="player" role="dialog" aria-modal="true" aria-label="Player" tabIndex={-1} ref={box}>
       <div class="wash" aria-hidden="true"><Cover id={t.coverId} /></div>
@@ -71,11 +73,11 @@ export function FullPlayer() {
       <div class="art" {...swipe(80, back)}><Cover id={t.coverId} /></div>
       <div class="deck">
         <div class="credit"><div>
-          <h2><button dir="auto" onClick={() => go(albumPath(albumKey(t)))}>{t.title}</button></h2>
-          <button class="by" dir="auto" onClick={() => go(artistPath(t.artist))}>{t.artist}</button></div>
-          <button class={liked ? 'plain liked' : 'plain'} aria-label="Like this song" aria-pressed={liked} onClick={() => void toggleLike(t.id)}><Icon name={liked ? 'hearted' : 'heart'} size={28} /></button>
+          <h2><button dir="auto" onClick={() => go(saved ? albumPath(albumKey(t)) : freePath(t.free!.release))}>{t.title}</button></h2>
+          {saved ? <button class="by" dir="auto" onClick={() => go(artistPath(t.artist))}>{t.artist}</button> : <p class="by" dir="auto">{t.artist}, online</p>}</div>
+          {!saved ? <SaveNow id={t.id} /> : <button class={liked ? 'plain liked' : 'plain'} aria-label="Like this song" aria-pressed={liked} onClick={() => void toggleLike(t.id)}><Icon name={liked ? 'hearted' : 'heart'} size={28} /></button>}
         </div>
-        {error.value && <p class="oops" role="alert">Couldn’t play this song. <button onClick={() => void toggle()}>Try again</button></p>}
+        {error.value && <p class="oops" role="alert">{cantPlay()}. <button onClick={() => void toggle()}>Try again</button></p>}
         <Scrubber />
         <div class="transport">
           <button class="mode" aria-label="Shuffle" aria-pressed={shuffle.value} onClick={() => setShuffle(!shuffle.value)}><Icon name="shuffle" /></button>
