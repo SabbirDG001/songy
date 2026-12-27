@@ -4,7 +4,7 @@ import * as db from '../src/db'
 import * as lib from '../src/library'
 import { audio, song } from './helpers'
 
-beforeEach(async () => { await db.clearAll(); await lib.loadLibrary() })
+beforeEach(async () => { await db.wipe(); await lib.loadLibrary() })
 afterEach(() => vi.useRealTimers())
 
 const save = async (...songs: db.Track[]) => { for (const s of songs) await db.putSong(s, audio()); await lib.loadLibrary() }

@@ -10,7 +10,7 @@ const deps: Deps = {
   tags: async () => ({}),
   shrink: async (b) => b,
 }
-beforeEach(async () => { vi.restoreAllMocks(); await db.clearAll(); await lib.loadLibrary() })
+beforeEach(async () => { vi.restoreAllMocks(); await db.wipe(); await lib.loadLibrary() })
 
 test('a file with no tags uses its name', async () => {
   await importFiles([file('My Demo.mp3', 'a')], deps)

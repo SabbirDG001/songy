@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { getCover, type Track } from '../db'
 import { time } from '../format'
 import { importing } from '../importer'
-import { current, playList, playing } from '../player'
+import { current, playInOrder, playList, playShuffled, playing } from '../player'
 import { back, openOverlay } from '../router'
 import { addFiles } from './actions'
 
@@ -22,8 +22,18 @@ const line = {
   share: 'M12 15V3.5M8 7l4-3.6L16 7M7.5 10.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8.5a1 1 0 0 0-1-1h-1.5',
   addbox: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 8.5v7M8.5 12h7',
   close: 'M6 6l12 12M18 6 6 18',
+  heart: 'M12 20C6.5 16 3.5 12.8 3.5 9.2A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.5 2.2C20.5 12.8 17.5 16 12 20z',
+  shuffle: 'M3.5 7H7l9 10h4.5M3.5 17H7l2.5-2.8M13.5 9.8 16 7h4.5M18 4.5 20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5',
+  repeat: 'M4 11.5V10a3 3 0 0 1 3-3h13M17.5 4.5 20 7l-2.5 2.5M20 12.5V14a3 3 0 0 1-3 3H4M6.5 14.5 4 17l2.5 2.5',
+  repeat1: 'M4 11.5V10a3 3 0 0 1 3-3h13M17.5 4.5 20 7l-2.5 2.5M20 12.5V14a3 3 0 0 1-3 3H4M6.5 14.5 4 17l2.5 2.5M11 10.8l1.3-.8v4.2',
+  queue: 'M4 6.5h16M4 12h9M4 17.5h9M16.5 12.5v6l4.5-3z',
+  list: 'M4 6.5h16M4 12h16M4 17.5h10',
+  pencil: 'M5 19l.8-3.8L16 5l3 3L8.8 18.2zM13.8 7.2l3 3',
+  upload: 'M12 15.5V4.5M7.5 8.5 12 4l4.5 4.5M5 19.5h14',
+  download: 'M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14',
 }
 const solid = {
+  hearted: 'M12 20C6.5 16 3.5 12.8 3.5 9.2A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.5 2.2C20.5 12.8 17.5 16 12 20z',
   play: 'M8 5.6v12.8a1 1 0 0 0 1.5.9l10.6-6.4a1 1 0 0 0 0-1.8L9.5 4.7A1 1 0 0 0 8 5.6z',
   pause: 'M7.5 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14.5 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
   next: 'M5 6.3v11.4a.9.9 0 0 0 1.4.8l8.6-5.7v4.7a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1h-1a1 1 0 0 0-1 1v4.7L6.4 5.5a.9.9 0 0 0-1.4.8z',
@@ -48,7 +58,7 @@ const coverUrl = (id: string) => {
   return u
 }
 /** Decorative: the title always stands next to it. */
-export function Cover({ id, class: c = '' }: { id: string | null; class?: string }) {
+export function Cover({ id, class: c = '', icon = 'note' }: { id: string | null; class?: string; icon?: IconName }) {
   const [src, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
@@ -56,7 +66,7 @@ export function Cover({ id, class: c = '' }: { id: string | null; class?: string
     if (id) void coverUrl(id).then((u) => { if (on) set(u) })
     return () => { on = false }
   }, [id])
-  return <span class={'cover ' + c}>{src ? <img src={src} alt="" decoding="async" draggable={false} /> : <Icon name="note" size={22} />}</span>
+  return <span class={'cover ' + c}>{src ? <img src={src} alt="" decoding="async" draggable={false} /> : <Icon name={icon} size={22} />}</span>
 }
 
 export const RoundButton = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) =>
@@ -101,3 +111,10 @@ export function Songs({ list, numbered, label }: { list: Track[]; numbered?: boo
     </ul>
   )
 }
+
+export const PlayAll = ({ ids }: { ids: string[] }) => (
+  <div class="plays">
+    <button class="pill solid" onClick={() => void playInOrder(ids)}><Icon name="play" size={22} />Play</button>
+    {ids.length > 1 && <button class="pill" onClick={() => void playShuffled(ids)}><Icon name="shuffle" size={22} />Shuffle</button>}
+  </div>
+)

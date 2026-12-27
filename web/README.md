@@ -24,4 +24,7 @@ Automated tests run in Chromium. These need a real iPhone:
 6. Turn on Airplane Mode, close the app fully, reopen. Songs are there and play.
 7. Swipe from the left edge inside a screen, a sheet and the full player.
 8. Settings shows whether the songs are protected from clean-up.
-9. Come back after a week. The songs are still there.
+9. Settings, Save a backup: the share sheet opens and Save to Files works. Restore reads that file.
+10. Naming a playlist: the keyboard doesn't cover the text field.
+11. With shuffle or repeat on and the phone locked, the next song still starts.
+12. Come back after a week. The songs are still there.

@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from 'vitest'
 import * as db from '../src/db'
 import { audio, song } from './helpers'
 
-beforeEach(() => db.clearAll())
+beforeEach(() => db.wipe())
 
 test('a saved song comes back with its audio and cover', async () => {
   await db.putSong(song('1', { coverId: 'c' }), audio(), { id: 'c', blob: audio('img') })

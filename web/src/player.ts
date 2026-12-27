@@ -1,4 +1,4 @@
-import { computed, signal } from '@preact/signals'
+import { batch, computed, signal } from '@preact/signals'
 import * as db from './db'
 import { byId, markPlayed } from './library'
 
@@ -9,11 +9,15 @@ export const position = signal(0)
 export const duration = signal(0)
 export const error = signal(false)
 export const current = computed(() => byId.value.get(queue.value[index.value] ?? '') ?? null)
-export const hasNext = computed(() => index.value < queue.value.length - 1)
+export const shuffle = signal(false)
+export const repeat = signal<'off' | 'all' | 'one'>('off')
+const nextIndex = () => (index.value < queue.value.length - 1 ? index.value + 1 : repeat.value === 'all' && queue.value.length ? 0 : -1)
+export const hasNext = computed(() => nextIndex() >= 0)
 
 let el: HTMLAudioElement
 let url: string | null = null
 let ready: { id: string; url: string } | null = null // the next song, ready so it can start while the phone is locked
+let source: string[] = [] // the same songs in their original order, for turning shuffle off
 let turn = 0 // newest request wins when songs are tapped quickly
 let resumeAt = 0
 let unlocked = false
@@ -40,7 +44,11 @@ export function attach(audio: HTMLAudioElement) {
   })
   on('seeked', tellSystem)
   on('playing', tellSystem)
-  on('ended', () => { if (hasNext.value) void go(index.value + 1); else { playing.value = false; seek(0) } })
+  on('ended', () => {
+    if (repeat.value === 'one') { seek(0); void el.play().catch(() => { playing.value = false }) }
+    else if (hasNext.value) void go(nextIndex())
+    else { playing.value = false; seek(0) }
+  })
   on('error', () => { error.value = true; playing.value = false })
   if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
     const m = navigator.mediaSession
@@ -93,26 +101,80 @@ async function go(i: number, play = true) {
     if (mine === turn) void markPlayed(id)
   }
   void remember()
-  void prepare(i + 1)
+  void prepare()
 }
 
-async function prepare(i: number) {
-  const id = queue.value[i]
+async function prepare() {
+  const id = queue.value[nextIndex()]
   if (ready && ready.id !== id) { URL.revokeObjectURL(ready.url); ready = null }
   if (!id || ready) return
   const mine = turn
   const u = await load(id)
   if (!u) return
-  if (mine === turn && !ready) ready = { id, url: u }
+  if (mine === turn && !ready && queue.value[nextIndex()] === id) ready = { id, url: u }
   else URL.revokeObjectURL(u)
 }
 
 export function playList(ids: string[], start = 0) {
   unlock()
   resumeAt = 0
-  queue.value = [...ids]
-  return go(start)
+  source = [...ids]
+  const first = ids[start]
+  queue.value = shuffle.value && first ? [first, ...mix(ids.filter((id) => id !== first))] : [...ids]
+  return go(shuffle.value ? 0 : start)
 }
+function mix(ids: string[]) {
+  const a = [...ids]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!]
+  }
+  return a
+}
+export function playInOrder(ids: string[]) { setShuffle(false); return playList(ids) }
+export function playShuffled(ids: string[]) { setShuffle(true); return playList(ids, Math.floor(Math.random() * ids.length)) }
+
+/** Changes the order around the current song, which keeps playing. */
+export function setShuffle(on: boolean) {
+  if (shuffle.value === on) return
+  const now = queue.value[index.value]
+  batch(() => {
+    shuffle.value = on
+    if (!now) return
+    queue.value = on ? [now, ...mix(source.filter((id) => id !== now))] : [...source]
+    index.value = queue.value.indexOf(now)
+  })
+  changed()
+}
+export function cycleRepeat() {
+  repeat.value = repeat.value === 'off' ? 'all' : repeat.value === 'all' ? 'one' : 'off'
+  changed()
+}
+function changed() {
+  void db.setKV('modes', { shuffle: shuffle.value, repeat: repeat.value }).catch(() => {})
+  void remember()
+  void prepare()
+}
+
+/** Puts a song right after the current one, or at the end. False when it is the current one. */
+export function enqueue(id: string, next: boolean): boolean {
+  const now = queue.value[index.value]
+  if (!now) { void playList([id]); return true }
+  if (id === now) return false
+  const place = (list: string[]) => {
+    const rest = list.filter((x) => x !== id)
+    rest.splice(next ? rest.indexOf(now) + 1 : rest.length, 0, id)
+    return rest
+  }
+  batch(() => {
+    source = place(source)
+    queue.value = place(queue.value)
+    index.value = queue.value.indexOf(now)
+  })
+  changed()
+  return true
+}
+export function jumpTo(i: number) { unlock(); resumeAt = 0; return go(i) }
 export async function toggle(want = el.paused) {
   if (!current.value) return
   if (error.value || !url) { unlock(); return go(index.value) }
@@ -120,7 +182,7 @@ export async function toggle(want = el.paused) {
   try { await el.play() } catch (e) { if ((e as Error).name !== 'AbortError') playing.value = false }
   if (resumeAt && el.readyState !== 0) { el.currentTime = resumeAt; resumeAt = 0 }
 }
-export async function next() { if (hasNext.value) { resumeAt = 0; unlock(); await go(index.value + 1) } }
+export async function next() { if (hasNext.value) { resumeAt = 0; unlock(); await go(nextIndex()) } }
 export async function previous() {
   if (el.currentTime > 3 || index.value <= 0) return seek(0)
   resumeAt = 0
@@ -140,12 +202,15 @@ export async function dropFromQueue(id: string) {
   const at = queue.value.indexOf(id)
   if (at < 0) return
   const wasCurrent = at === index.value, wasPlaying = playing.value
-  queue.value = queue.value.filter((x) => x !== id)
+  source = source.filter((x) => x !== id)
+  batch(() => {
+    queue.value = queue.value.filter((x) => x !== id)
+    if (at < index.value) index.value--
+  })
   if (!queue.value.length) return reset()
-  if (at < index.value) index.value--
-  else if (wasCurrent) { resumeAt = 0; await go(Math.min(at, queue.value.length - 1), wasPlaying) }
+  if (wasCurrent) { resumeAt = 0; await go(Math.min(at, queue.value.length - 1), wasPlaying) }
   void remember()
-  void prepare(index.value + 1)
+  void prepare()
 }
 
 export function reset() {
@@ -156,6 +221,7 @@ export function reset() {
   resumeAt = 0
   el.pause()
   el.removeAttribute('src')
+  source = []
   queue.value = []
   index.value = -1
   position.value = duration.value = 0
@@ -164,13 +230,15 @@ export function reset() {
   void db.setKV('player', null)
 }
 
-interface Saved { queue: string[]; index: number; position: number }
+interface Saved { queue: string[]; source?: string[]; index: number; position: number }
 export async function remember() {
   if (index.value < 0) return
   savedAt = position.value
-  await db.setKV('player', { queue: queue.value, index: index.value, position: position.value } satisfies Saved).catch(() => {})
+  await db.setKV('player', { queue: queue.value, source, index: index.value, position: position.value } satisfies Saved).catch(() => {})
 }
 export async function restore() {
+  const m = await db.getKV<{ shuffle: boolean; repeat: 'off' | 'all' | 'one' }>('modes')
+  if (m) { shuffle.value = m.shuffle; repeat.value = m.repeat }
   const s = await db.getKV<Saved | null>('player')
   if (!s) return
   const playingId = s.queue[s.index]
@@ -178,6 +246,7 @@ export async function restore() {
   if (!ids.length) return
   const at = playingId ? ids.indexOf(playingId) : -1
   queue.value = ids
+  source = s.source?.filter((id) => byId.value.has(id)) ?? [...ids]
   resumeAt = at >= 0 ? s.position : 0
   await go(Math.max(at, 0), false)
 }

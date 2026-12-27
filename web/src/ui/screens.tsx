@@ -1,12 +1,13 @@
 import { signal } from '@preact/signals'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { likes, playlists } from '../collections'
 import { bytes, count, time } from '../format'
 import { albumKey, albums, artists, byId, search, sortByTitle, tracks, type Album } from '../library'
 import { freeSpace, isProtected, protectStorage, worksOffline } from '../platform'
-import { playList } from '../player'
 import { albumPath, artistPath, go, link, openOverlay } from '../router'
-import { blur, setBlur } from './actions'
-import { AddButton, BackBar, Cover, Header, Icon, RoundButton, Songs } from './bits'
+import { blur, restore, saveBackup, setBlur } from './actions'
+import { AddButton, BackBar, Cover, Header, Icon, PlayAll, RoundButton, Songs } from './bits'
+import { PlaylistRows, PlaylistShelf } from './playlists'
 
 const FileHelp = () => (
   <details class="help">
@@ -47,9 +48,10 @@ export function Home() {
         {tracks.value.length > 0 && <AddButton round />}
         <RoundButton icon="settings" label="Settings" onClick={() => go('/settings')} />
       </Header>
-      {!tracks.value.length ? <Empty /> : (
+      {!tracks.value.length ? <><Empty />{hasLists() && <PlaylistShelf />}</> : (
         <>
           {recent.length > 0 && <section><h2>Recently played</h2><Shelf list={recent} label="Recently played albums" /></section>}
+          {hasLists() && <PlaylistShelf />}
           <section>
             <h2>Recently added</h2>
             <Songs list={tracks.value.slice(0, 8)} label="Recently added songs" />
@@ -81,18 +83,20 @@ export function Search() {
   )
 }
 
-const tab = signal<'Songs' | 'Albums' | 'Artists'>('Songs')
+const hasLists = () => playlists.value.length + likes.value.size > 0
+const tab = signal<'Songs' | 'Playlists' | 'Albums' | 'Artists'>('Songs')
 const order = signal<'recent' | 'title'>('recent')
 export function Library() {
   return (
     <>
       <Header title="Library">{tracks.value.length > 0 && <AddButton round />}</Header>
-      {!tracks.value.length ? <Empty /> : (
+      {!tracks.value.length && !hasLists() ? <Empty /> : (
         <>
           <div class="chips" role="group" aria-label="Show">
-            {(['Songs', 'Albums', 'Artists'] as const).map((t) => <button key={t} class="chip" aria-pressed={tab.value === t} onClick={() => { tab.value = t }}>{t}</button>)}
+            {(['Songs', 'Playlists', 'Albums', 'Artists'] as const).map((t) => <button key={t} class="chip" aria-pressed={tab.value === t} onClick={() => { tab.value = t }}>{t}</button>)}
           </div>
-          {tab.value === 'Songs' && (
+          {tab.value === 'Playlists' ? <PlaylistRows /> : !tracks.value.length && <Empty />}
+          {tab.value === 'Songs' && tracks.value.length > 0 && (
             <>
               <div class="listhead"><span>{count(tracks.value.length, 'song')}</span>
                 <label>Sort <select value={order.value} onChange={(e) => { order.value = e.currentTarget.value as 'recent' }}>
@@ -116,7 +120,6 @@ export function Library() {
 }
 
 const Gone = ({ what }: { what: string }) => <><BackBar /><section class="empty"><h1>Nothing here</h1><p>{what} has no songs in your library any more.</p></section></>
-const PlayAll = ({ ids }: { ids: string[] }) => <button class="pill solid" onClick={() => void playList(ids)}><Icon name="play" size={22} />Play</button>
 
 export function AlbumScreen({ id }: { id: string }) {
   const a = albums.value.find((x) => x.key === id)
@@ -156,6 +159,7 @@ export function ArtistScreen({ id }: { id: string }) {
 }
 
 export function Settings() {
+  const file = useRef<HTMLInputElement>(null)
   const [s, set] = useState<{ free: number | null; safe: boolean; offline: boolean } | null>(null)
   const check = async () => set({ free: await freeSpace(), safe: await isProtected(), offline: await worksOffline() })
   const n = byId.value.size
@@ -172,6 +176,16 @@ export function Settings() {
         <div><dt>Protected from clean-up<small>{s && (s.safe ? 'Your device won’t clear these songs to free up space.' : 'Your device could clear these songs if it runs out of space. Keep your original files.')}</small></dt>
           <dd>{!s ? '…' : s.safe ? 'Yes' : <button class="pill" onClick={async () => { await protectStorage(); await check() }}>Protect</button>}</dd></div>
       </dl>
+      <h2 class="small">Playlists and likes</h2>
+      <div class="pane backup">
+        <p>Songs are not included. Keep your original files. On a new phone, restore the backup and add the same files, and your playlists fill up again.</p>
+        <input ref={file} type="file" hidden accept=".json,application/json" data-testid="backup"
+          onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void restore(f) }} />
+        <div class="plays">
+          <button class="pill" disabled={!hasLists()} onClick={() => void saveBackup()}><Icon name="download" size={20} />Save a backup</button>
+          <button class="pill" onClick={() => file.current!.click()}><Icon name="upload" size={20} />Restore a backup</button>
+        </div>
+      </div>
       <h2 class="small">Appearance</h2>
       <div class="pane"><label class="line"><span>Blurred glass<small>Turn this off if scrolling feels slow.</small></span>
         <input type="checkbox" role="switch" checked={blur.value} onChange={(e) => setBlur(e.currentTarget.checked)} /></label></div>

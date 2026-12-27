@@ -1,4 +1,5 @@
 import { computed, signal } from '@preact/signals'
+import { loadCollections } from './collections'
 import * as db from './db'
 import type { Track } from './db'
 
@@ -11,6 +12,8 @@ export interface Artist { name: string; tracks: Track[]; coverId: string | null 
 
 /** Songs shown in the app, newest first. Songs waiting for Undo to run out are left out. */
 export const tracks = signal<Track[]>([])
+/** Songs that can still be brought back with Undo. */
+export const removing = signal<ReadonlySet<string>>(new Set())
 const removed = new Map<string, { track: Track; timer: ReturnType<typeof setTimeout> }>()
 
 const newest = (a: Track, b: Track) => b.addedAt - a.addedAt
@@ -57,11 +60,14 @@ export async function loadLibrary() {
 
 export const addToLibrary = (t: Track) => { tracks.value = [t, ...tracks.value.filter((x) => x.id !== t.id)] }
 
+const note = () => { removing.value = new Set(removed.keys()) }
+
 export async function removeTrack(id: string) {
   const track = byId.value.get(id)
   if (!track) return
   tracks.value = tracks.value.filter((t) => t.id !== id)
-  removed.set(id, { track, timer: setTimeout(() => { removed.delete(id); void db.deleteSongs([id]) }, UNDO_MS) })
+  removed.set(id, { track, timer: setTimeout(() => { removed.delete(id); void db.deleteSongs([id]).then(loadCollections).then(note) }, UNDO_MS) })
+  note()
   await db.updateTrack({ ...track, removedAt: Date.now() })
 }
 
@@ -74,7 +80,20 @@ export async function undoRemove(id: string): Promise<boolean> {
   // Save first: shown too early, closing the app here would delete the song for good at next start.
   await db.updateTrack(r.track)
   tracks.value = [...tracks.value, r.track].sort(newest)
+  note()
   return true
+}
+
+/** The songs of a playlist that are on this device, and how many are not. */
+export function songsOf(ids: Iterable<string>) {
+  const list: Track[] = []
+  let missing = 0
+  for (const id of ids) {
+    const t = byId.value.get(id)
+    if (t) list.push(t)
+    else if (!removing.value.has(id)) missing++
+  }
+  return { list, missing }
 }
 
 export async function markPlayed(id: string) {
@@ -88,6 +107,7 @@ export async function markPlayed(id: string) {
 export async function deleteEverything() {
   for (const r of removed.values()) clearTimeout(r.timer)
   removed.clear()
+  note()
   await db.clearAll()
   tracks.value = []
 }

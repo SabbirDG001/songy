@@ -4,6 +4,7 @@ import { link, route } from './router'
 import { Icon, type IconName } from './ui/bits'
 import { Overlay, Status } from './ui/overlays'
 import { FullPlayer, MiniPlayer } from './ui/player'
+import { Liked, PlaylistScreen } from './ui/playlists'
 import { AlbumScreen, ArtistScreen, Home, Library, Search, Settings } from './ui/screens'
 
 const TABS: [string, string, IconName][] = [['/', 'Home', 'home'], ['/search', 'Search', 'search'], ['/library', 'Library', 'library']]
@@ -16,6 +17,8 @@ function Screen({ path }: { path: string }) {
     case 'library': return <Library />
     case 'settings': return <Settings />
     case 'album': return <AlbumScreen id={decode(arg)} />
+    case 'playlist': return <PlaylistScreen id={decode(arg)} />
+    case 'liked': return <Liked />
     case 'artist': return <ArtistScreen id={decode(arg)} />
     default: return <Home />
   }

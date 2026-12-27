@@ -1,12 +1,13 @@
 import { signal } from '@preact/signals'
 
-export type Overlay = 'song' | 'delete' | 'report'
+const OVERLAYS = ['song', 'delete', 'report', 'queue', 'addto', 'newlist', 'rename', 'droplist'] as const
+export type Overlay = (typeof OVERLAYS)[number]
 export interface Route { path: string; now: boolean; overlay: Overlay | null; arg: string }
 
 function parse(): Route {
   const [path, q] = (location.hash.slice(1) || '/').split('?')
   const p = new URLSearchParams(q)
-  const overlay = (['song', 'delete', 'report'] as const).find((k) => p.has(k)) ?? null
+  const overlay = OVERLAYS.find((k) => p.has(k)) ?? null
   return { path: path || '/', now: p.has('now'), overlay, arg: overlay ? p.get(overlay)! : '' }
 }
 export const route = signal(parse())
@@ -63,4 +64,5 @@ export const link = (path: string) => ({
   onClick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(path) },
 })
 export const albumPath = (key: string) => '/album/' + encodeURIComponent(key)
+export const playlistPath = (id: string) => '/playlist/' + encodeURIComponent(id)
 export const artistPath = (name: string) => '/artist/' + encodeURIComponent(name)

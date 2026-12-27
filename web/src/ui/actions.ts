@@ -2,8 +2,10 @@ import { signal } from '@preact/signals'
 import { count } from '../format'
 import { importFiles, type ImportResult } from '../importer'
 import { byId, deleteEverything, removeTrack, undoRemove, UNDO_MS } from '../library'
-import { protectStorage } from '../platform'
-import { dropFromQueue, reset } from '../player'
+import { makeBackup, restoreBackup } from '../backup'
+import { addToPlaylist, playlists, removeFromPlaylist } from '../collections'
+import { isIOS, protectStorage } from '../platform'
+import { dropFromQueue, enqueue, reset } from '../player'
 import { openOverlay } from '../router'
 
 export const toast = signal<{ text: string; undo?: () => void } | null>(null)
@@ -35,6 +37,42 @@ export async function remove(id: string) {
   })
   await removeTrack(id)
 }
+export function queueSong(id: string, next: boolean) {
+  const t = byId.value.get(id)
+  if (t) say(enqueue(id, next) ? (next ? `“${t.title}” plays next` : `Added “${t.title}” to the queue`) : 'That song is already playing')
+}
+const nameOf = (id: string) => playlists.value.find((p) => p.id === id)?.name
+export async function putInPlaylist(list: string, song: string) {
+  say((await addToPlaylist(list, song)) ? `Added to “${nameOf(list)}”` : `Already in “${nameOf(list)}”`)
+}
+export async function takeFromPlaylist(list: string, song: string) {
+  const at = await removeFromPlaylist(list, song)
+  if (at >= 0) say(`Removed from “${nameOf(list)}”`, async () => { toast.value = null; await addToPlaylist(list, song, at); say('Put back') })
+}
+
+export async function saveBackup() {
+  const f = makeBackup()
+  // An installed iPhone app has no downloads; the share sheet offers Save to Files.
+  if (isIOS && navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error).name !== 'AbortError') say('Couldn’t save the backup. Try again.') }
+    return
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(f)
+  a.download = f.name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+  say('Backup saved')
+}
+export async function restore(f: File) {
+  try {
+    const r = await restoreBackup(f)
+    say(`Restored ${count(r.playlists, 'playlist')} and ${count(r.likes, 'liked song')}.${r.missing ? ` Add the files of ${count(r.missing, 'missing song')} to fill them.` : ''}`)
+  } catch {
+    say('That file isn’t a Songy backup. Nothing was changed.')
+  }
+}
+
 export async function removeAll() {
   reset()
   await deleteEverything()

@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import './style.css'
 import { App } from './app'
+import { loadCollections } from './collections'
 import { loadLibrary } from './library'
 import { mustInstall } from './platform'
 import { attach, remember, restore } from './player'
@@ -19,6 +20,7 @@ else {
   document.addEventListener('visibilitychange', () => { if (document.hidden) void remember() })
   try {
     await loadLibrary()
+    await loadCollections()
     await restore()
     render(<App />, root)
   } catch (e) {

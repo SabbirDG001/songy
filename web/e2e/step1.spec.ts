@@ -1,19 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { devices, expect, test, type Page } from '@playwright/test'
-
-const f = (n: string) => `e2e/fixtures/${n}`
-const ALL = ['harbour.mp3', 'paper.mp3', 'akash.mp3', 'untitled demo.wav'].map(f)
-const add = async (page: Page, files = ALL) => {
-  await page.goto('./')
-  await page.getByTestId('files').setInputFiles(files)
-  await expect(page.getByText(/^Added \d+ song/)).toBeVisible()
-}
-const row = (page: Page, title: string) => page.locator('.song .open', { hasText: title })
-const mini = (page: Page) => page.getByRole('region', { name: 'Now playing' })
-const audio = (page: Page) => page.evaluate(() => { const a = document.querySelector('audio')!; return { paused: a.paused, t: a.currentTime } })
-const errors: string[] = []
-test.beforeEach(({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)) })
-test.afterEach(() => { expect(errors).toEqual([]) })
+import { devices, expect } from '@playwright/test'
+import { add, audio, checkScreen, f, mini, row, test } from './helpers'
 
 test('adds files, plays, moves on and pauses', async ({ page }) => {
   await add(page)
@@ -169,15 +156,7 @@ for (const [w, h] of [[390, 844], [844, 390], [820, 1180], [320, 568]] as const)
     test(`fits and is accessible at ${w}x${h}, ${scheme}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h })
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-      const check = async (where: string) => {
-        await page.waitForTimeout(200)
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `sideways scroll on ${where}`).toBeLessThanOrEqual(0)
-        const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, nav a, .shelf a, a.pill, a.by, summary, select')]
-          .filter((e) => e.checkVisibility() && !e.closest('[inert]')).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5 }).map((e) => e.outerHTML.slice(0, 90)))
-        expect(small, `small targets on ${where}`).toEqual([])
-        const r = await new AxeBuilder({ page }).analyze()
-        expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + ' ' + n.failureSummary).join(' | ')}`), where).toEqual([])
-      }
+      const check = (where: string) => checkScreen(page, where)
       await page.goto('./')
       await check('empty home')
       await add(page)
