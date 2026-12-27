@@ -1,3 +1,5 @@
+import type { Free } from './catalogue'
+
 export interface Track {
   id: string // SHA-256 of the file
   title: string; artist: string; album: string; albumArtist: string
@@ -6,6 +8,7 @@ export interface Track {
   size: number
   addedAt: number; playedAt: number
   removedAt: number // 0 unless waiting for Undo to run out
+  free?: Free // set for songs from the free catalogue
 }
 /** [songs] may name songs that are not on this device: they show up once the same file is added. */
 export interface Playlist { id: string; name: string; songs: string[]; updatedAt: number }

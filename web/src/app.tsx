@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks'
 import { current } from './player'
 import { link, route } from './router'
 import { Icon, type IconName } from './ui/bits'
+import { FreeScreen } from './ui/free'
 import { Overlay, Status } from './ui/overlays'
 import { FullPlayer, MiniPlayer } from './ui/player'
 import { Liked, PlaylistScreen } from './ui/playlists'
@@ -16,6 +17,7 @@ function Screen({ path }: { path: string }) {
     case 'search': return <Search />
     case 'library': return <Library />
     case 'settings': return <Settings />
+    case 'free': return <FreeScreen key={arg} id={decode(arg)} />
     case 'album': return <AlbumScreen id={decode(arg)} />
     case 'playlist': return <PlaylistScreen id={decode(arg)} />
     case 'liked': return <Liked />
@@ -26,7 +28,7 @@ function Screen({ path }: { path: string }) {
 
 export function App() {
   const { path, now } = route.value
-  const tab = path === '/' || path === '/settings' ? '/' : path === '/search' ? '/search' : '/library'
+  const tab = path === '/' || path === '/settings' ? '/' : path === '/search' || path.startsWith('/free/') ? '/search' : '/library'
   useEffect(() => { document.documentElement.classList.toggle('locked', now) }, [now])
   const t = current.value
   useEffect(() => { document.title = t ? `${t.title} · ${t.artist}` : 'Songy' }, [t?.id])

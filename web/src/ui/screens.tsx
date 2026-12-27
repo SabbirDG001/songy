@@ -7,6 +7,7 @@ import { freeSpace, isProtected, protectStorage, worksOffline } from '../platfor
 import { albumPath, artistPath, go, link, openOverlay } from '../router'
 import { blur, restore, saveBackup, setBlur } from './actions'
 import { AddButton, BackBar, Cover, Header, Icon, PlayAll, RoundButton, Songs } from './bits'
+import { connected, FreeResults, Picks } from './free'
 import { PlaylistRows, PlaylistShelf } from './playlists'
 
 const FileHelp = () => (
@@ -23,8 +24,9 @@ const FileHelp = () => (
 const Empty = () => (
   <section class="empty">
     <h2>Add your first songs</h2>
-    <p>Pick music files from your phone. They’re copied into Songy and play without a connection.</p>
-    <AddButton />
+    <p>Download free music, or pick music files from your phone. Both play without a connection.</p>
+    <div class="plays"><a class="pill solid" {...link('/search')}><Icon name="search" size={20} />Find free music</a><AddButton second /></div>
+    {!connected.value && <p>You’re offline. Connect once to find free music.</p>}
     <FileHelp />
   </section>
 )
@@ -48,7 +50,7 @@ export function Home() {
         {tracks.value.length > 0 && <AddButton round />}
         <RoundButton icon="settings" label="Settings" onClick={() => go('/settings')} />
       </Header>
-      {!tracks.value.length ? <><Empty />{hasLists() && <PlaylistShelf />}</> : (
+      {!tracks.value.length ? <><Empty />{hasLists() && <PlaylistShelf />}<Picks /></> : (
         <>
           {recent.length > 0 && <section><h2>Recently played</h2><Shelf list={recent} label="Recently played albums" /></section>}
           {hasLists() && <PlaylistShelf />}
@@ -57,6 +59,7 @@ export function Home() {
             <Songs list={tracks.value.slice(0, 8)} label="Recently added songs" />
             {tracks.value.length > 8 && <a class="pill" {...link('/library')}>All {tracks.value.length} songs</a>}
           </section>
+          <Picks />
         </>
       )}
     </>
@@ -70,15 +73,14 @@ export function Search() {
     <>
       <Header title="Search" />
       <label class="field"><Icon name="search" size={20} />
-        <input type="search" placeholder="Songs, artists or albums" aria-label="Search your music" autocomplete="off" autocorrect="off" spellcheck={false}
+        <input type="search" placeholder="Songs, artists or albums" aria-label="Search your music and free music" autocomplete="off" autocorrect="off" spellcheck={false}
           enterkeyhint="search" value={query.value} onInput={(e) => { query.value = e.currentTarget.value }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       </label>
       <p class="sr" role="status">{q && `${count(found.length, 'song')} found`}</p>
-      {!tracks.value.length ? <p class="quiet">Songs you add will be searchable here.</p>
-        : !q ? <p class="quiet">Search {count(tracks.value.length, 'song')} saved on this device.</p>
-        : found.length ? <Songs list={found.slice(0, 100)} label="Search results" />
-        : <p class="quiet">No saved song matches “<bdi>{q}</bdi>”. Check the spelling, or try the artist’s name.</p>}
+      {q && tracks.value.length > 0 && <section><h2>On this device</h2>
+        {found.length ? <Songs list={found.slice(0, 100)} label="Search results" /> : <p class="quiet">No saved song matches “<bdi>{q}</bdi>”.</p>}</section>}
+      <FreeResults q={q} />
     </>
   )
 }

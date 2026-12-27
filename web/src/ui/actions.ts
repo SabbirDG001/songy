@@ -1,7 +1,9 @@
 import { signal } from '@preact/signals'
+import type { Track } from '../db'
 import { count } from '../format'
+import { cancel, download, downloads } from '../downloads'
 import { importFiles, type ImportResult } from '../importer'
-import { byId, deleteEverything, removeTrack, undoRemove, UNDO_MS } from '../library'
+import { byId, savedAs, find, deleteEverything, removeTrack, undoRemove, UNDO_MS } from '../library'
 import { makeBackup, restoreBackup } from '../backup'
 import { addToPlaylist, playlists, removeFromPlaylist } from '../collections'
 import { isIOS, protectStorage } from '../platform'
@@ -38,7 +40,7 @@ export async function remove(id: string) {
   await removeTrack(id)
 }
 export function queueSong(id: string, next: boolean) {
-  const t = byId.value.get(id)
+  const t = find(id)
   if (t) say(enqueue(id, next) ? (next ? `“${t.title}” plays next` : `Added “${t.title}” to the queue`) : 'That song is already playing')
 }
 const nameOf = (id: string) => playlists.value.find((p) => p.id === id)?.name
@@ -74,6 +76,7 @@ export async function restore(f: File) {
 }
 
 export async function removeAll() {
+  cancel([...downloads.value.keys()])
   reset()
   await deleteEverything()
   say('All music deleted')
@@ -84,4 +87,22 @@ export function setBlur(on: boolean) {
   blur.value = on
   localStorage.setItem('blur', on ? 'on' : 'off')
   document.documentElement.toggleAttribute('data-blur', on)
+}
+
+const asked = new Set<Track>()
+/** Downloads songs, and says once how it went when all of them are done. */
+export async function keep(songs: Track[]) {
+  const first = !asked.size
+  songs.forEach((t) => asked.add(t))
+  say(`Downloading ${songs.length === 1 ? `“${songs[0]!.title}”` : count(songs.length, 'song')}. Keep Songy open.`)
+  const done = download(songs)
+  if (!first) return
+  await done
+  const all = [...asked]
+  asked.clear()
+  const saved = all.filter((t) => savedAs.value.has(t.id)), failed = all.flatMap((t) => downloads.value.get(t.id) ?? [])
+  const name = saved.length === 1 ? `“${saved[0]!.title}”` : count(saved.length, 'song')
+  if (failed.some((d) => d.why === 'full')) say(`Not enough space for ${count(failed.length, 'song')}. Your saved songs are safe.`)
+  else if (failed.length) say(`${count(failed.length, 'song')} couldn’t be downloaded`)
+  else if (saved.length) say(`Saved ${name}`)
 }

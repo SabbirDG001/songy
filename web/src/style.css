@@ -257,3 +257,11 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .shelf .cover > svg { width: 28%; height: 28%; }
 .sheet .cancel { position: sticky; bottom: calc(var(--bottom) + 14px); }
 .sheet.high .cancel { position: static; }
+.free .note { margin: -8px 0 12px; font-size: .875rem; }
+.trouble { display: grid; justify-items: start; gap: 12px; }
+.source { display: flex; flex-wrap: wrap; column-gap: 18px; font-size: .875rem; } .source a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+.sheet .source { margin: 0; }
+.kept { align-self: center; }
+.names > .bad { color: var(--bad); }
+.more.ring { position: relative; }
+.more.ring::before { content: ''; position: absolute; width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--done) * 1turn), var(--line) 0); mask: radial-gradient(closest-side, #0000 calc(100% - 3px), #000 calc(100% - 2.5px)); }

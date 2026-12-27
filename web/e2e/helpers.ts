@@ -1,9 +1,34 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
+
+const licenseurl = 'http://creativecommons.org/licenses/by-nc-sa/4.0/'
+export const RELEASES = [
+  { identifier: 'tide', title: 'Slow Tide Sessions', creator: 'Mara Quill', year: 2012, licenseurl },
+  { identifier: 'moon', title: 'Moon Letters EP', creator: ['Ada', 'Bo'], licenseurl: 'http://creativecommons.org/publicdomain/zero/1.0/' },
+  { identifier: 'nolicence', title: 'Someone Else’s Album', creator: 'X' },
+]
+/** Stands in for the Internet Archive, so tests never use the internet. */
+export async function fakeArchive(context: BrowserContext) {
+  const headers = { 'access-control-allow-origin': '*' }
+  await context.route('https://archive.org/**', async (route) => {
+    const u = new URL(route.request().url()), [, kind, id] = u.pathname.split('/')
+    if (kind === 'advancedsearch.php') {
+      const word = /title:([^ ]+) OR/.exec(u.searchParams.get('q')!)?.[1]
+      return route.fulfill({ headers, json: { response: { docs: RELEASES.filter((r) => !word || JSON.stringify(r).toLowerCase().includes(word)) } } })
+    }
+    if (kind === 'metadata') {
+      const song = (n: number, name: string) => ({ name: `${n} ${name}.mp3`, title: name, track: `${n}/2`, format: 'VBR MP3', source: 'original', size: '90000', length: '00:20' })
+      return route.fulfill({ headers, json: { metadata: RELEASES.find((r) => r.identifier === id), files: [song(1, 'Low Water'), song(2, 'High Water')] } })
+    }
+    if (kind === 'cors' || kind === 'download') return route.fulfill({ headers, contentType: 'audio/mpeg', path: u.pathname.includes('High') ? f('paper.mp3') : f('harbour.mp3') })
+    return route.fulfill({ headers, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#357"/></svg>' })
+  })
+}
 
 /** Every test also fails if the page throws an error. */
 export const test = base.extend<{ clean: void }>({
-  clean: [async ({ page }, use) => {
+  clean: [async ({ page, context }, use) => {
+    await fakeArchive(context)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await use()

@@ -27,6 +27,15 @@ function group(list: Track[], key: (t: Track) => string) {
 export const albumKey = (t: Track) => JSON.stringify([t.albumArtist, t.album])
 
 export const byId = computed(() => new Map(tracks.value.map((t) => [t.id, t])))
+/** Free songs met so far that are played from the internet. They are not part of the library. */
+export const online = signal<ReadonlyMap<string, Track>>(new Map())
+export const meet = (list: Track[]) => {
+  if (list.some((t) => !online.value.has(t.id))) online.value = new Map([...online.value, ...list.map((t) => [t.id, t] as const)])
+}
+/** A song on this device or online. */
+export const find = (id: string) => byId.value.get(id) ?? online.value.get(id)
+/** From a free song's online id to the saved copy. */
+export const savedAs = computed(() => new Map(tracks.value.flatMap((t) => (t.free ? [[t.free.key, t.id] as const] : []))))
 export const albums = computed<Album[]>(() =>
   [...group(tracks.value, albumKey)].map(([key, list]) => ({
     key, title: list[0]!.album, artist: list[0]!.albumArtist,

@@ -53,6 +53,7 @@ export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => 
 
 const urls = new Map<string, Promise<string | null>>()
 const coverUrl = (id: string) => {
+  if (id.startsWith('https:')) return Promise.resolve(id) // a free song that is not saved
   let u = urls.get(id)
   if (!u) urls.set(id, (u = getCover(id).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => { urls.delete(id); return null })))
   return u
@@ -68,20 +69,20 @@ export function Cover({ id, class: c = '', icon = 'note' }: { id: string | null;
   }, [id, tries])
   // The picture's link died while the app slept: read it again, once.
   const lost = () => { if (id && !tries) { urls.delete(id); again(1) } }
-  return <span class={'cover ' + c}>{src ? <img src={src} onError={lost} alt="" decoding="async" draggable={false} /> : <Icon name={icon} size={22} />}</span>
+  return <span class={'cover ' + c}>{src ? <img src={src} onError={lost} alt="" loading="lazy" decoding="async" draggable={false} /> : <Icon name={icon} size={22} />}</span>
 }
 
 export const RoundButton = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) =>
   <button class="round" aria-label={label} onClick={onClick}><Icon name={icon} size={22} /></button>
 
-export function AddButton({ round }: { round?: boolean }) {
+export function AddButton({ round, second }: { round?: boolean; second?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const busy = !!importing.value
   return (
     <>
       <input ref={input} type="file" multiple hidden accept="audio/*,.mp3,.m4a,.aac,.flac,.wav" data-testid="files"
         onChange={(e) => { const f = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; void addFiles(f) }} />
-      <button class={round ? 'round' : 'pill solid'} aria-label={round ? 'Add music files' : undefined} disabled={busy} onClick={() => input.current!.click()}>
+      <button class={round ? 'round' : second ? 'pill' : 'pill solid'} aria-label={round ? 'Add music files' : undefined} disabled={busy} onClick={() => input.current!.click()}>
         <Icon name="plus" size={22} />{!round && 'Add music files'}
       </button>
     </>
