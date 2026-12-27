@@ -73,7 +73,7 @@ export function FullPlayer() {
       <div class="art" {...swipe(80, back)}><Cover id={t.coverId} /></div>
       <div class="deck">
         <div class="credit"><div>
-          <h2><button dir="auto" onClick={() => go(saved ? albumPath(albumKey(t)) : freePath(t.free!.release))}>{t.title}</button></h2>
+          <h2><button dir="auto" onClick={() => go(saved ? albumPath(albumKey(t)) : t.free!.url ? '/link' : freePath(t.free!.release))}>{t.title}</button></h2>
           {saved ? <button class="by" dir="auto" onClick={() => go(artistPath(t.artist))}>{t.artist}</button> : <p class="by" dir="auto">{t.artist}, online</p>}</div>
           {!saved ? <SaveNow id={t.id} /> : <button class={liked ? 'plain liked' : 'plain'} aria-label="Like this song" aria-pressed={liked} onClick={() => void toggleLike(t.id)}><Icon name={liked ? 'hearted' : 'heart'} size={28} /></button>}
         </div>

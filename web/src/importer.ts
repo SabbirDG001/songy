@@ -78,7 +78,7 @@ async function save(id: string, buf: ArrayBuffer, file: File, deps: Deps, info?:
   }
   if (info) {
     const { title, artist, album, albumArtist, trackNo, discNo, free } = info
-    Object.assign(track, { title, artist, album, albumArtist, trackNo, discNo, free })
+    Object.assign(track, free?.names ? { free, title: tags.title?.trim() || title } : { title, artist, album, albumArtist, trackNo, discNo, free })
   }
   await (deps.put ?? db.putSong)(track, audio, cover || undefined)
   return track

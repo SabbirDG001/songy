@@ -4,6 +4,8 @@ Plays your own music files, online or off, and finds free music to keep. Songs s
 
 Free music comes from the netlabels collection of the [Internet Archive](https://archive.org/details/netlabels), Creative Commons and public domain only. `src/catalogue.ts` is the one file that knows it. Searches go to archive.org.
 
+"Download from links" (`src/links.ts`) saves audio files, podcast episodes and Internet Archive albums. A browser can only save from websites that allow it (CORS); others can still be played or opened in the browser. Links to music services are refused.
+
 ```bash
 npm install
 npm run dev      # develop
@@ -35,3 +37,4 @@ Automated tests run in Chromium. These need a real iPhone:
 14. Download that release. It goes on while you use Songy; if you leave the app it may stop, and the song then says “Failed, tap to retry”. Then play it in Airplane Mode.
 15. With the phone locked, an online song goes on to the next one, and pause and play work.
 16. In a playlist and in the queue, tap Reorder and drag a song by its handle. The page doesn't scroll away, and the order is still there after closing the app. With VoiceOver, the up and down buttons do the same.
+17. Search, Download from links: paste a podcast feed, tap Select, tick a few episodes and download them. Leave Songy open until they say "Saved", then play one in Airplane Mode.

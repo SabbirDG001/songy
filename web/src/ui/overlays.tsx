@@ -29,7 +29,7 @@ function OnlineSheet({ id }: { id: string }) {
       <button disabled={busy} onClick={() => { void keep([t]); back() }}><Icon name="download" />{busy ? 'Downloading…' : 'Download to this device'}</button>
       <button onClick={async () => { await backAsync(); queueSong(id, true) }}><Icon name="next" />Play next</button>
       <button onClick={async () => { await backAsync(); queueSong(id, false) }}><Icon name="queue" />Add to queue</button>
-      <button onClick={() => go(freePath(t.free!.release))}><Icon name="album" />Go to release</button>
+      <button onClick={() => go(t.free!.url ? '/link' : freePath(t.free!.release))}><Icon name="album" />{t.free!.url ? 'Go to links' : 'Go to release'}</button>
       <p>Download it to like it or add it to a playlist.</p>
       <Source of={t.free!} />
       <button class="cancel" onClick={back}>Cancel</button>

@@ -1,7 +1,11 @@
 import type { Track } from './db'
 
-/** Where a free song comes from. Kept with it, because the licence asks for that. */
-export interface Free { key: string; release: string; file: string; licence: string }
+/** Where a song from the internet comes from. Kept with it, because free licences ask for that. */
+export interface Free {
+  key: string; release: string; file: string; licence: string
+  // For a song from a pasted link: its address, the page it belongs to, and whether its name is inside the file.
+  url?: string; page?: string; names?: boolean
+}
 export interface Release { id: string; title: string; artist: string; licence: string; year?: string; art: string }
 export interface FullRelease extends Release { songs: Track[]; size: number; picture: string }
 
@@ -14,9 +18,9 @@ type Item = Record<string, string | string[] | undefined>
 const one = (v: string | string[] | undefined, glue = ', ') => (Array.isArray(v) ? v.join(glue) : v)?.toString().trim() ?? ''
 const at = (kind: string, id: string, file: string) => `${SITE}/${kind}/${encodeURIComponent(id)}/${file.split('/').map(encodeURIComponent).join('/')}`
 /** Leads to the machine that holds the file: quick, and a player can skip inside the song. */
-export const streamUrl = (f: Free) => at('download', f.release, f.file)
+export const streamUrl = (f: Free) => f.url ?? at('download', f.release, f.file)
 /** Slower, and always the whole file, but a page is sure to be allowed to read it. */
-export const fileUrl = (f: Free) => at('cors', f.release, f.file)
+export const fileUrl = (f: Free) => f.url ?? at('cors', f.release, f.file)
 export const sourceUrl = (release: string) => `${SITE}/details/${encodeURIComponent(release)}`
 
 const LICENCE = /^https?:\/\/(?:www\.)?creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)(?:\/([\d.]+))?/i

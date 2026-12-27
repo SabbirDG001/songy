@@ -8,6 +8,8 @@ import { albumPath, artistPath, go, link, openOverlay } from '../router'
 import { blur, restore, saveBackup, setBlur } from './actions'
 import { AddButton, BackBar, Cover, Header, Icon, PlayAll, RoundButton, Songs } from './bits'
 import { connected, FreeResults, Picks } from './free'
+import { FromLink } from './links'
+import { isLink } from '../links'
 import { PlaylistRows, PlaylistShelf } from './playlists'
 
 const FileHelp = () => (
@@ -77,10 +79,11 @@ export function Search() {
           enterkeyhint="search" value={query.value} onInput={(e) => { query.value = e.currentTarget.value }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       </label>
+      <FromLink q={q} />
       <p class="sr" role="status">{q && `${count(found.length, 'song')} found`}</p>
-      {q && tracks.value.length > 0 && <section><h2>On this device</h2>
+      {q && !isLink(q) && tracks.value.length > 0 && <section><h2>On this device</h2>
         {found.length ? <Songs list={found.slice(0, 100)} label="Search results" /> : <p class="quiet">No saved song matches “<bdi>{q}</bdi>”.</p>}</section>}
-      <FreeResults q={q} />
+      {!isLink(q) && <FreeResults q={q} />}
     </>
   )
 }

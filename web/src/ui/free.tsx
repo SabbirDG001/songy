@@ -1,9 +1,10 @@
 import { signal } from '@preact/signals'
 import { useEffect, useState } from 'preact/hooks'
-import { getRelease, licenceName, PAGE, searchFree, sourceUrl, type FullRelease, type Release } from '../catalogue'
+import { getRelease, licenceName, PAGE, searchFree, sourceUrl, type Free, type Release } from '../catalogue'
 import type { Track } from '../db'
 import { cancel, downloads, type Download } from '../downloads'
 import { bytes, count, time } from '../format'
+import { siteOf } from '../links'
 import { byId, find, meet, savedAs } from '../library'
 import { current, playInOrder, playList, playing } from '../player'
 import { freePath, link, openOverlay } from '../router'
@@ -83,42 +84,74 @@ export function FreeResults({ q }: { q: string }) {
   )
 }
 
-export function Source({ of }: { of: { release: string; licence: string } }) {
+export function Source({ of }: { of: Free }) {
+  if (of.url) return <p class="source quiet"><a href={of.page ?? of.url} target="_blank" rel="noreferrer">From {siteOf(of.page ?? of.url)}</a></p>
   return (
     <p class="source quiet"><a href={of.licence.replace(/^http:/, 'https:')} target="_blank" rel="noreferrer">Licence: {licenceName(of.licence)}</a>
       <a href={sourceUrl(of.release)} target="_blank" rel="noreferrer">Internet Archive page</a></p>
   )
 }
 
-const WHY = { full: 'Not enough space, tap to retry', unplayable: 'This device can’t play it', connection: 'Failed, tap to retry' }
+const WHY = { full: 'Not enough space, tap to retry', unplayable: 'This device can’t play it', connection: 'Failed, tap to retry', blocked: 'Website doesn’t allow saving' }
+const retryable = (d?: Download) => d?.state === 'failed' && (d.why === 'full' || d.why === 'connection')
+const isBusy = (t: Track) => ['waiting', 'loading'].includes(downloads.value.get(t.id)?.state ?? '')
 function Get({ t, d }: { t: Track; d?: Download }) {
+  // Opened by itself, the browser can still save the file, and it can be added from there.
+  if (d?.why === 'blocked') return <a class="more" href={t.free!.url} target="_blank" rel="noreferrer" aria-label={`Open ${t.title} in the browser`}><Icon name="out" size={22} /></a>
   if (!d || d.state === 'failed') return <button class="more" aria-label={`${d ? 'Retry downloading' : 'Download'} ${t.title}`} onClick={() => void keep([t])}><Icon name="download" size={22} /></button>
   return (
     <button class="more ring" style={{ '--done': d.done }} aria-label={`Cancel downloading ${t.title}`} onClick={() => cancel([t.id])}><Icon name="close" size={16} /></button>
   )
 }
 
-function Songs({ r }: { r: FullRelease }) {
+const SHOWN = 50
+/** Online songs with Play, download all, and ticks to download only some. */
+export function OnlineSongs({ songs, label, artist, play }: { songs: Track[]; label: string; artist?: string; play?: boolean }) {
+  const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null), [shown, show] = useState(SHOWN)
   const now = current.value?.id, saved = savedAs.value
-  const ids = r.songs.map((t) => saved.get(t.id) ?? t.id)
+  const ids = songs.map((t) => saved.get(t.id) ?? t.id)
+  const left = songs.filter((t) => !saved.has(t.id)), busy = left.filter(isBusy), free = left.filter((t) => { const d = downloads.value.get(t.id); return !d || retryable(d) })
+  const picked = ticked && free.filter((t) => ticked.has(t.id))
+  const size = (list: Track[]) => { const n = list.reduce((sum, t) => sum + t.size, 0); return n && list.every((t) => t.size) ? ` (${bytes(n)})` : '' }
+  const tick = (id: string) => { const s = new Set(ticked); if (!s.delete(id)) s.add(id); setTicked(s) }
   return (
-    <ul class="songs" aria-label={`Songs on ${r.title}`}>
-      {r.songs.map((t, i) => {
-        const id = ids[i]!, d = downloads.value.get(t.id), mine = id === now
-        const state = saved.has(t.id) ? 'Saved' : d?.state === 'failed' ? WHY[d.why ?? 'connection'] : d?.state === 'waiting' ? 'Waiting' : d ? `Downloading, ${Math.round(d.done * 100)}%` : 'Online'
-        return (
-          <li key={t.id} class={mine ? 'song now' : 'song'}>
-            <button class="open" aria-current={mine || undefined}
-              onClick={() => { if (d?.state === 'failed' && d.why !== 'unplayable') void keep([t]); else { meet(r.songs); void playList(ids, i) } }}>
-              <span class="no" aria-hidden="true">{t.trackNo || i + 1}</span>
-              <span class="names"><b dir="auto">{t.title}</b><span dir="auto" class={d?.state === 'failed' ? 'bad' : undefined}>{t.artist !== r.artist && !d && `${t.artist}, `}{state}</span></span>
-              {mine && playing.value ? <span class="bars" aria-label="Playing"><i /><i /><i /></span> : <span class="len">{t.duration ? time(t.duration) : ''}</span>}
-            </button>
-            {byId.value.has(id) ? <button class="more" aria-label={`Options for ${t.title}`} onClick={() => openOverlay('song', id)}><Icon name="more" size={22} /></button> : <Get t={t} d={d} />}
-          </li>
-        )
-      })}
-    </ul>
+    <div>
+      <div class="plays batch">
+        {ticked ? <>
+          <button class="pill solid" disabled={!picked!.length} onClick={() => { void keep(picked!); setTicked(null) }}><Icon name="download" size={20} />{picked!.length ? `Download ${picked!.length}${size(picked!)}` : 'Download'}</button>
+          <button class="pill" onClick={() => setTicked(picked!.length === free.length ? new Set() : new Set(free.map((t) => t.id)))}>{picked!.length === free.length ? 'Clear all' : `Select all ${free.length}`}</button>
+          <button class="pill" onClick={() => setTicked(null)}>Cancel</button>
+        </> : <>
+          {play && <button class="pill solid" onClick={() => { meet(songs); void playInOrder(ids) }}><Icon name="play" size={22} />Play</button>}
+          {busy.length > 0 ? <button class="pill" onClick={() => cancel(busy.map((t) => t.id))}><Icon name="close" size={20} />Cancel {count(busy.length, 'download')}</button>
+            : left.length === 0 ? <p class="quiet kept">All saved on this device</p>
+            // A whole podcast can be hundreds of episodes, so there it takes a choice.
+            : free.length > 0 && free.length <= SHOWN && <button class="pill" onClick={() => void keep(free)}><Icon name="download" size={20} />Download{free.length > 1 ? " all" : ""}{size(free)}</button>}
+          {free.length > 1 && <button class="pill" onClick={() => setTicked(new Set())}><Icon name="check" size={20} />Select</button>}
+        </>}
+      </div>
+      <ul class="songs" aria-label={label}>
+        {songs.slice(0, shown).map((t, i) => {
+          const id = ids[i]!, d = downloads.value.get(t.id), mine = id === now, can = free.includes(t)
+          const state = saved.has(t.id) ? 'Saved' : d?.state === 'failed' ? WHY[d.why ?? 'connection'] : d?.state === 'waiting' ? 'Waiting' : d ? `Downloading${d.done ? `, ${Math.round(d.done * 100)}%` : ''}` : 'Online'
+          const names = <span class="names"><b dir="auto">{t.title}</b><span dir="auto" class={d?.state === 'failed' ? 'bad' : undefined}>{artist && t.artist !== artist && !d && `${t.artist}, `}{state}</span></span>
+          const length = <span class="len">{t.duration ? time(t.duration) : ''}</span>
+          if (ticked) return (
+            <li key={t.id} class="song"><label class="open"><input type="checkbox" disabled={!can} checked={can && ticked.has(t.id)} onChange={() => tick(t.id)} />{names}{length}</label></li>
+          )
+          return (
+            <li key={t.id} class={mine ? 'song now' : 'song'}>
+              <button class="open" aria-current={mine || undefined} onClick={() => { if (retryable(d)) void keep([t]); else { meet(songs); void playList(ids, i) } }}>
+                <span class="no" aria-hidden="true">{t.trackNo || i + 1}</span>{names}
+                {mine && playing.value ? <span class="bars" aria-label="Playing"><i /><i /><i /></span> : length}
+              </button>
+              {byId.value.has(id) ? <button class="more" aria-label={`Options for ${t.title}`} onClick={() => openOverlay('song', id)}><Icon name="more" size={22} /></button> : <Get t={t} d={d} />}
+            </li>
+          )
+        })}
+      </ul>
+      {songs.length > shown && <button class="pill" onClick={() => show(shown + SHOWN)}>Show more</button>}
+    </div>
   )
 }
 
@@ -128,7 +161,6 @@ export function FreeScreen({ id }: { id: string }) {
     <><BackBar />{failed === 'gone' ? <section class="empty"><h1>Not available</h1><p>This release isn’t free to share, or it was taken down.</p></section>
       : failed ? <Trouble retry={retry} /> : connected.value ? <p class="quiet" role="status">Opening…</p> : <NeedsNet />}</>
   )
-  const left = r.songs.filter((t) => !savedAs.value.has(t.id)), busy = left.filter((t) => ['waiting', 'loading'].includes(downloads.value.get(t.id)?.state ?? ''))
   return (
     <>
       <BackBar />
@@ -138,15 +170,9 @@ export function FreeScreen({ id }: { id: string }) {
           <h1 dir="auto">{r.title}</h1>
           <p class="by" dir="auto">{r.artist}</p>
           <p class="quiet">{count(r.songs.length, 'song')}, {time(r.songs.reduce((n, t) => n + t.duration, 0))}</p>
-          <div class="plays">
-            <button class="pill solid" onClick={() => { meet(r.songs); void playInOrder(r.songs.map((t) => savedAs.value.get(t.id) ?? t.id)) }}><Icon name="play" size={22} />Play</button>
-            {busy.length > 0 ? <button class="pill" onClick={() => cancel(busy.map((t) => t.id))}><Icon name="close" size={20} />Cancel {count(busy.length, 'download')}</button>
-              : left.length > 0 ? <button class="pill" onClick={() => void keep(left)}><Icon name="download" size={20} />Download {bytes(left.reduce((n, t) => n + t.size, 0))}</button>
-              : <p class="quiet kept">All saved on this device</p>}
-          </div>
-          <Source of={{ release: r.id, licence: r.licence }} />
+          <Source of={r.songs[0]!.free!} />
         </div>
-        <Songs r={r} />
+        <OnlineSongs songs={r.songs} label={`Songs on ${r.title}`} artist={r.artist} play />
       </div>
     </>
   )
