@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { count } from '../format'
 import { importing } from '../importer'
 import { albumKey, byId, tracks } from '../library'
@@ -9,7 +9,7 @@ import { Cover, Icon } from './bits'
 
 function Sheet({ label, children }: { label: string; children: ComponentChildren }) {
   const d = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const el = d.current!; el.showModal(); return () => el.close() }, [])
+  useLayoutEffect(() => { const el = d.current!; el.showModal(); return () => el.close() }, [])
   return (
     <dialog ref={d} class="sheet" aria-label={label} onCancel={(e) => { e.preventDefault(); back() }}
       onClick={(e) => { if (e.target === e.currentTarget) back() }}><div>{children}</div></dialog>

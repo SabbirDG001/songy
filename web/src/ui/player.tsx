@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { time } from '../format'
 import { albumKey } from '../library'
 import { current, duration, error, hasNext, next, playing, position, previous, seek, toggle } from '../player'
@@ -50,7 +50,8 @@ function Scrubber() {
 export function FullPlayer() {
   const t = current.value
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  // Before the first paint, so a quick Escape is not missed.
+  useLayoutEffect(() => {
     box.current?.focus({ preventScroll: true })
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) back() }
     addEventListener('keydown', esc)
