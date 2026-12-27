@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+# The root .gitignore ignores every .json and .txt; this folder needs them.
+!*.json
+!*.txt
