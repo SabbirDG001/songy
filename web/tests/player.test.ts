@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as db from '../src/db'
 import * as lib from '../src/library'
 import { audio, song } from './helpers'
@@ -8,13 +8,15 @@ const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v) } })
 
 class FakeAudio extends EventTarget {
-  dead = ''; src = ''; currentTime = 0; duration = 100; paused = true; preload = ''
+  dead = ''; muted = false; src = ''; currentTime = 0; duration = 100; paused = true; preload = ''
   async play() { this.paused = false; this.dispatchEvent(new Event('play')); this.dispatchEvent(new Event('playing')) }
   pause() { this.paused = true; this.dispatchEvent(new Event('pause')) }
   load() {}
   removeAttribute() { this.src = '' }
 }
-let el: FakeAudio
+let el: FakeAudio, quiet: FakeAudio
+const doc = { hidden: false }
+vi.stubGlobal('document', doc)
 let p: typeof import('../src/player')
 
 beforeEach(async () => {
@@ -23,11 +25,15 @@ beforeEach(async () => {
   await lib.loadLibrary()
   p ??= await import('../src/player')
   el = new FakeAudio()
-  p.attach(el as unknown as HTMLAudioElement)
+  quiet = new FakeAudio()
+  doc.hidden = false
+  p.attach(el as unknown as HTMLAudioElement, quiet as unknown as HTMLAudioElement)
   p.reset()
   p.shuffle.value = false
   p.repeat.value = 'off'
 })
+
+afterEach(() => { vi.useRealTimers() })
 
 test('next, previous and the end of the list', async () => {
   await p.playList(['1', '2', '3'], 1)
@@ -207,4 +213,88 @@ test('try again after an error keeps the place in the song', async () => {
   await p.toggle()
   el.dispatchEvent(new Event('loadedmetadata'))
   expect(el.currentTime).toBe(42)
+})
+
+const tick = (t: number) => { el.currentTime = t; el.dispatchEvent(new Event('timeupdate')) }
+
+test('while paused, silence keeps the phone from putting the app to sleep', async () => {
+  await p.playList(['1'], 0)
+  expect(quiet.paused).toBe(true)
+  const order: string[] = []
+  quiet.addEventListener('play', () => order.push('silence starts'))
+  el.addEventListener('pause', () => order.push('song pauses'))
+  await p.toggle(false)
+  expect(quiet.muted).toBe(false) // muted, it would not keep the phone awake
+  // This order keeps the song, not the silence, on the lock screen.
+  expect(order).toEqual(['silence starts', 'song pauses'])
+  await p.toggle(true)
+  expect(quiet.paused).toBe(true)
+  expect(quiet.muted).toBe(true) // a muted player cannot take over the lock screen
+})
+test('a call or another app stopping the music does not start the silence', async () => {
+  await p.playList(['1'], 0)
+  el.pause()
+  expect(quiet.paused).toBe(true)
+})
+test('the silence ends by itself, and when the player is cleared', async () => {
+  await p.playList(['1'], 0)
+  vi.useFakeTimers()
+  await p.toggle(false)
+  vi.advanceTimersByTime(p.AWAKE - 1); expect(quiet.paused).toBe(false)
+  vi.advanceTimersByTime(1); expect(quiet.paused).toBe(true)
+  vi.useRealTimers()
+  await p.toggle(true); await p.toggle(false)
+  p.reset()
+  expect(quiet.paused).toBe(true)
+})
+test('play on the lock screen starts the loaded song and does not reload it', async () => {
+  await p.playList(['1'], 0)
+  tick(42)
+  const src = el.src
+  doc.hidden = true; p.slept()
+  await p.toggle(false)
+  await p.toggle(true)
+  expect(el.src).toBe(src)
+  expect(el.currentTime).toBe(42)
+  expect(el.paused).toBe(false)
+})
+test('a song stuck while loading behind the lock screen starts after unlocking', async () => {
+  await p.playList(['1'], 0)
+  tick(42)
+  doc.hidden = true; p.slept()
+  el.dispatchEvent(new Event('error')) // reloads, and the phone never lets the load finish
+  const stuck = el.src
+  await flush()
+  vi.useFakeTimers()
+  doc.hidden = false; p.woke()
+  await vi.advanceTimersByTimeAsync(1000)
+  vi.useRealTimers()
+  expect(el.src).not.toBe(stuck)
+  el.dispatchEvent(new Event('loadedmetadata'))
+  expect(el.currentTime).toBe(42)
+  expect(p.playing.value).toBe(true)
+})
+test('the button never keeps showing playing when nothing plays', async () => {
+  await p.playList(['1'], 0)
+  tick(42)
+  await p.toggle(false)
+  vi.useFakeTimers()
+  await p.toggle(true)
+  await vi.advanceTimersByTimeAsync(20_000)
+  vi.useRealTimers()
+  expect(p.playing.value).toBe(false)
+  expect(p.position.value).toBe(42)
+})
+test('a song that does play is left alone', async () => {
+  await p.playList(['1'], 0)
+  tick(42)
+  const src = el.src
+  await p.toggle(false)
+  vi.useFakeTimers()
+  await p.toggle(true)
+  tick(43)
+  await vi.advanceTimersByTimeAsync(20_000)
+  vi.useRealTimers()
+  expect(el.src).toBe(src)
+  expect(p.playing.value).toBe(true)
 })

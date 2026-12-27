@@ -3,7 +3,7 @@ import './style.css'
 import { App } from './app'
 import { loadCollections } from './collections'
 import { loadLibrary } from './library'
-import { mustInstall } from './platform'
+import { isIOS, mustInstall } from './platform'
 import { attach, remember, restore, slept, woke } from './player'
 import { blur, setBlur } from './ui/actions'
 import { Install } from './ui/install'
@@ -16,7 +16,7 @@ else {
   setBlur(blur.value)
   const audio = document.createElement('audio')
   document.body.append(audio)
-  attach(audio)
+  attach(audio, isIOS ? document.createElement('audio') : null)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { slept(); void remember() } else woke() })
   try {
     await loadLibrary()
