@@ -4,6 +4,9 @@ import * as db from '../src/db'
 import * as lib from '../src/library'
 import { audio, song } from './helpers'
 
+const kept = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v) } })
+
 class FakeAudio extends EventTarget {
   src = ''; currentTime = 0; duration = 100; paused = true; preload = ''
   async play() { this.paused = false; this.dispatchEvent(new Event('play')); this.dispatchEvent(new Event('playing')) }

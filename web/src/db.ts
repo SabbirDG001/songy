@@ -81,8 +81,15 @@ export async function allLikes(): Promise<Map<string, number>> {
   })
   return out
 }
-export const setLike = (id: string, at: number | null) =>
-  run<void>(['likes'], 'readwrite', (tx) => { const s = tx.objectStore('likes'); if (at) s.put(at, id); else s.delete(id) })
+/** Likes or unlikes, and returns the time of the like or null. */
+export async function flipLike(id: string): Promise<number | null> {
+  let at: number | null = null
+  await run<void>(['likes'], 'readwrite', (tx) => {
+    const s = tx.objectStore('likes'), r = s.get(id)
+    r.onsuccess = () => { if (r.result) s.delete(id); else s.put((at = Date.now()), id) }
+  })
+  return at
+}
 export const putCollections = (lists: Playlist[], likes: [string, number][]) =>
   run<void>(['playlists', 'likes'], 'readwrite', (tx) => {
     for (const p of lists) tx.objectStore('playlists').put(p)

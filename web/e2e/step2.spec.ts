@@ -107,6 +107,25 @@ test('shuffle and repeat are kept after closing', async ({ page }) => {
   await expect(full(page).getByRole('button', { name: 'Repeat: this song' })).toBeVisible()
 })
 
+test('what the screen shows is already saved', async ({ page }) => {
+  await add(page)
+  await row(page, 'Harbour Lights').click()
+  await openFull(page)
+  // Closes the app in the very moment a button changes.
+  const tapAndClose = (from: string, to: string) => Promise.all([page.waitForEvent('load'), page.evaluate(([from, to]) => {
+    new MutationObserver(() => { if (document.querySelector(to!)) location.reload() }).observe(document.body, { subtree: true, childList: true, attributes: true })
+    document.querySelector<HTMLElement>(from!)!.click()
+  }, [from, to])])
+  for (const [from, to] of [
+    ['[aria-label="Repeat: off"]', '[aria-label="Repeat: all songs"]'],
+    ['.player [aria-label="Shuffle"][aria-pressed=false]', '.player [aria-label="Shuffle"][aria-pressed=true]'],
+    ['[aria-label="Like this song"][aria-pressed=false]', '[aria-label="Like this song"][aria-pressed=true]'],
+  ] as const) {
+    await tapAndClose(from, to)
+    await expect(page.locator(to)).toBeVisible()
+  }
+})
+
 test('repeat this song plays it again by itself', async ({ page }) => {
   await add(page)
   await row(page, 'untitled demo').click()

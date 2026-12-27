@@ -140,6 +140,7 @@ export function setShuffle(on: boolean) {
   const now = queue.value[index.value]
   batch(() => {
     shuffle.value = on
+    saveModes()
     if (!now) return
     queue.value = on ? [now, ...mix(source.filter((id) => id !== now))] : [...source]
     index.value = queue.value.indexOf(now)
@@ -147,11 +148,22 @@ export function setShuffle(on: boolean) {
   changed()
 }
 export function cycleRepeat() {
-  repeat.value = repeat.value === 'off' ? 'all' : repeat.value === 'all' ? 'one' : 'off'
+  batch(() => {
+    repeat.value = repeat.value === 'off' ? 'all' : repeat.value === 'all' ? 'one' : 'off'
+    saveModes()
+  })
   changed()
 }
+// localStorage saves at once, so a tap just before the app closes still counts.
+const saveModes = () => { try { localStorage.setItem('modes', JSON.stringify([shuffle.value, repeat.value])) } catch { /* only a preference */ } }
+function loadModes() {
+  try {
+    const [s, r] = JSON.parse(localStorage.getItem('modes') ?? '[]')
+    shuffle.value = s === true
+    repeat.value = r === 'all' || r === 'one' ? r : 'off'
+  } catch { /* only a preference */ }
+}
 function changed() {
-  void db.setKV('modes', { shuffle: shuffle.value, repeat: repeat.value }).catch(() => {})
   void remember()
   void prepare()
 }
@@ -237,8 +249,7 @@ export async function remember() {
   await db.setKV('player', { queue: queue.value, source, index: index.value, position: position.value } satisfies Saved).catch(() => {})
 }
 export async function restore() {
-  const m = await db.getKV<{ shuffle: boolean; repeat: 'off' | 'all' | 'one' }>('modes')
-  if (m) { shuffle.value = m.shuffle; repeat.value = m.repeat }
+  loadModes()
   const s = await db.getKV<Saved | null>('player')
   if (!s) return
   const playingId = s.queue[s.index]

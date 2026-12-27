@@ -49,9 +49,8 @@ export async function removeFromPlaylist(id: string, song: string): Promise<numb
   return at
 }
 export async function toggleLike(id: string) {
-  const next = new Map(likes.value), at = next.has(id) ? null : Date.now()
+  const at = await db.flipLike(id), next = new Map(likes.value)
   if (at) next.set(id, at)
   else next.delete(id)
   likes.value = next
-  await db.setLike(id, at)
 }
